@@ -222,6 +222,12 @@ GPtrArray *Tag_GetAllTasks(tag_index_t *tag_db, const gchar *tag_name)
     return g_hash_table_get_values_as_ptr_array(task_set);
 }
 
+guint Tag_GetCount(const tag_index_t *tag_db)
+{
+    g_return_val_if_fail(tag_index_is_valid(tag_db), 0);
+    return g_hash_table_size(tag_db->tags_by_name);
+}
+
 void Tag_IndexInit(tag_index_t *tag_db)
 {
     if (!tag_db) {
