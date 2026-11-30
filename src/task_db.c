@@ -9,7 +9,7 @@ static gint compare_tasks(gconstpointer a, gconstpointer b, gpointer user_data)
     const task_t *task_b = (const task_t *)b;  // new task to insert
 
     // treat a new task with the same prio as a bigger one to keep tasks sorted in insertion order
-    if (task_a->priority <= task_b->priority) {
+    if (task_a->priority >= task_b->priority) {
         return -1;
     } else {
         return 1;

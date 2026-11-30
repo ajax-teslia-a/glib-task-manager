@@ -74,7 +74,7 @@ static gboolean tag_delete(tag_index_t *tag_db, const gchar *name)
  * @retval TRUE if tag was successfully attached, FALSE otherwise
  *************************************************************************************************
  **/
-gboolean Tag_AddToTask(tag_index_t *tag_db, task_t *task, const gchar *tag_name)
+gboolean Tag_AddToTask(tag_index_t *tag_db, const task_t *task, const gchar *tag_name)
 {
     g_return_val_if_fail(tag_index_is_valid(tag_db), FALSE);
     g_return_val_if_fail(Task_IsValid(task), FALSE);
@@ -113,7 +113,7 @@ gboolean Tag_AddToTask(tag_index_t *tag_db, task_t *task, const gchar *tag_name)
  * @retval TRUE if tag was removed or does not exist, FALSE otherwise
  *************************************************************************************************
  **/
-gboolean Tag_RemoveFromTask(tag_index_t *tag_db, task_t *task, const gchar *tag_name)
+gboolean Tag_RemoveFromTask(tag_index_t *tag_db, const task_t *task, const gchar *tag_name)
 {
     g_return_val_if_fail(tag_index_is_valid(tag_db), FALSE);
     g_return_val_if_fail(Task_IsValid(task), FALSE);
@@ -148,7 +148,7 @@ gboolean Tag_RemoveFromTask(tag_index_t *tag_db, task_t *task, const gchar *tag_
 
 typedef struct
 {
-    task_t *task;
+    const task_t *task;
     tag_index_t *tag_db;
 } task_to_tag_binding;
 
@@ -156,7 +156,7 @@ static void task_remove_tag_bindings(gpointer data, gpointer user_data)
 {
     const task_to_tag_binding *binding = user_data;
     tag_index_t *tag_db = binding->tag_db;
-    task_t *task = binding->task;
+    const task_t *task = binding->task;
     tag_t *tag = tag_get(tag_db, (gchar *)data);
     if (!tag) {
         return;
@@ -179,7 +179,7 @@ static void task_remove_tag_bindings(gpointer data, gpointer user_data)
  * @retval TRUE if tags were removed or do not exist, FALSE otherwise
  *************************************************************************************************
  **/
-gboolean Tag_RemoveAllFromTask(tag_index_t *tag_db, task_t *task)
+gboolean Tag_RemoveAllFromTask(tag_index_t *tag_db, const task_t *task)
 {
     g_return_val_if_fail(tag_index_is_valid(tag_db), FALSE);
     g_return_val_if_fail(Task_IsValid(task), FALSE);

@@ -19,7 +19,7 @@ cmake --build --preset debug -- -j$(nproc)
 ## Valgrind
 
 ```bash
-G_SLICE=always-malloc G_DEBUG=gc-friendly valgrind --leak-check=full ./build/debug/out/bin/glib_task_manager
+G_SLICE=always-malloc G_DEBUG=gc-friendly valgrind --leak-check=full ./build/debug/bin/glib_task_manager
 ```
 
 Or run the `valgrind` task in Zed
