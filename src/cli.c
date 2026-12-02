@@ -29,7 +29,6 @@ static gboolean cmd_add(cli_t *cli, guint argc, gchar **argv, GError **error)
     if (argc > 3) {
         tags = g_ptr_array_new();
         for (guint i = 3; i < argc; i++) {
-            g_print("%s\n", argv[i]);
             if ((argv[i])[0] == TAG_START_TOKEN) {
                 memmove(argv[i], argv[i] + 1, strlen(argv[i]));
                 g_ptr_array_add(tags, argv[i]);
@@ -63,7 +62,12 @@ static gboolean cmd_tag(cli_t *cli, guint argc, gchar **argv, GError **error)
     }
 
     guint id;
-    return parse_uint(argv[1], &id, error) && TM_HandleTagCmd(cli->tm, id, argv[2], error);
+    if (!parse_uint(argv[1], &id, error)) {
+        return FALSE;
+    }
+
+    memmove(argv[2], argv[2] + 1, strlen(argv[2]));
+    return TM_HandleTagCmd(cli->tm, id, argv[2], error);
 }
 
 static gboolean cmd_untag(cli_t *cli, guint argc, gchar **argv, GError **error)
@@ -79,7 +83,12 @@ static gboolean cmd_untag(cli_t *cli, guint argc, gchar **argv, GError **error)
     }
 
     guint id;
-    return parse_uint(argv[1], &id, error) && TM_HandleUntagCmd(cli->tm, id, argv[2], error);
+    if (!parse_uint(argv[1], &id, error)) {
+        return FALSE;
+    }
+
+    memmove(argv[2], argv[2] + 1, strlen(argv[2]));
+    return TM_HandleUntagCmd(cli->tm, id, argv[2], error);
 }
 
 static gboolean cmd_find(cli_t *cli, guint argc, gchar **argv, GError **error)
@@ -89,6 +98,12 @@ static gboolean cmd_find(cli_t *cli, guint argc, gchar **argv, GError **error)
         return FALSE;
     }
 
+    if ((argv[1])[0] != TAG_START_TOKEN) {
+        g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Tag must start with \"%c\" token", TAG_START_TOKEN);
+        return FALSE;
+    }
+
+    memmove(argv[1], argv[1] + 1, strlen(argv[1]));
     g_autoptr(GString) out = TM_HandleFindCmd(cli->tm, argv[1], error);
     if (!out) {
         return FALSE;
@@ -245,7 +260,7 @@ static gboolean cli_history_record_cmd(cli_t *cli, const gchar *cmd)
     g_return_val_if_fail(string_is_valid(cmd), FALSE);
     g_return_val_if_fail((cli->hist_size != 0 && cli->history != NULL), FALSE);
 
-    if (cli->history->length == CLI_CMD_HISTORY_SIZE_DEFAULT) {
+    if (cli->history->length == cli->hist_size) {
         gchar *first_cmd = g_queue_pop_head(cli->history);
         if (first_cmd != NULL) {
             g_free(first_cmd);
@@ -268,6 +283,13 @@ static gchar *cli_read_line(GIOChannel *in, GError **error)
 
     g_autofree gchar *line = NULL;
     GIOStatus st = g_io_channel_read_line(in, &line, NULL, NULL, error);
+
+    if (st == G_IO_STATUS_EOF) {
+        g_print("\n");
+        line = g_strdup("quit");
+        return g_steal_pointer(&line);
+    };
+
     if (st != G_IO_STATUS_NORMAL) {
         g_print("\n");
         return NULL;
