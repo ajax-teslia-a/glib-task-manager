@@ -32,7 +32,8 @@ add_library(task_manager STATIC src/cli.c
                                 src/manager.c
                                 src/tag.c
                                 src/task.c
-                                src/task_db.c)
+                                src/task_storage.c
+                                src/util.c)
 target_include_directories(task_manager PUBLIC include)
 target_link_libraries(task_manager PUBLIC PkgConfig::GLIB)
 

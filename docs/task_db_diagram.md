@@ -1,4 +1,4 @@
-# task_db_t Structure
+# task_storage_t Structure
 
 ## Who owns what
 
@@ -6,7 +6,7 @@
 classDiagram
 direction LR
 
-    class task_db_t {
+    class task_storage_t {
         GSequence* tasks
         GHashTable* task_by_id
         tag_index_t tags
@@ -31,8 +31,8 @@ direction LR
         gchar* name
     }
 
-    task_db_t *-- task_t : tasks owns
-    task_db_t *-- tag_index_t : embeds
+    task_storage_t *-- task_t : tasks owns
+    task_storage_t *-- tag_index_t : embeds
     tag_index_t *-- tag_t : tags_by_name owns
     task_t ..> tag_t : tags[] borrows tag name
 ```

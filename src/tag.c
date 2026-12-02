@@ -1,20 +1,24 @@
 #include "tag.h"
 #include "util.h"
 
-static gboolean tag_index_is_valid(const tag_index_t *tag_db)
+typedef gchar tag_t;
+
+struct _tag_storage_t
 {
-    return (tag_db != NULL && tag_db->tags_by_name != NULL && tag_db->tags_by_task != NULL && tag_db->tasks_by_tag != NULL);
+    // a tag_t* must be removed from tasks_by_tag and tags_by_task BEFORE it is removed from tags_by_name
+    GHashTable *tags_by_name;  // name (string) -> tag_t*; owns the tag_t
+    GHashTable *tasks_by_tag;  // tag_t* -> set of task ids; owns the set
+    GHashTable *tags_by_task;  // task id -> set of tag_t*; owns the set
+};
+
+static gboolean tag_index_is_valid(const tag_storage_t *tag_storage)
+{
+    return (tag_storage != NULL && tag_storage->tags_by_name && tag_storage->tags_by_task != NULL && tag_storage->tasks_by_tag != NULL);
 }
 
-static gboolean tag_is_valid(const tag_t *tag) { return (tag != NULL && string_is_valid(tag->name) == TRUE); }
+static gboolean tag_is_valid(const tag_t *tag) { return (tag != NULL && string_is_valid(tag) == TRUE); }
 
-static tag_t *tag_new(guint id, const gchar *name)
-{
-    tag_t *t = g_new0(tag_t, 1);
-    t->id = id;
-    t->name = g_strdup(name);
-    return t;
-}
+static tag_t *tag_new(const gchar *name) { return g_strdup(name); }
 
 static void tag_free(gpointer data)
 {
@@ -23,18 +27,17 @@ static void tag_free(gpointer data)
         return;
     }
 
-    g_free(t->name);
     g_free(t);
 }
 
-static tag_t *tag_get(tag_index_t *tag_db, const gchar *name) { return g_hash_table_lookup(tag_db->tags_by_name, name); }
+static tag_t *tag_get(tag_storage_t *tag_storage, const gchar *name) { return g_hash_table_lookup(tag_storage->tags_by_name, name); }
 
-static tag_t *tag_get_or_create(tag_index_t *tag_db, const gchar *name)
+static tag_t *tag_get_or_create(tag_storage_t *tag_storage, const gchar *name)
 {
-    tag_t *tag = tag_get(tag_db, name);
+    tag_t *tag = tag_get(tag_storage, name);
     if (!tag) {
-        tag = tag_new(tag_db->next_tag_id++, name);
-        g_hash_table_insert(tag_db->tags_by_name, tag->name, tag);
+        tag = tag_new(name);
+        g_hash_table_add(tag_storage->tags_by_name, tag);
     }
     return tag;
 }
@@ -46,7 +49,7 @@ static tag_t *tag_get_or_create(tag_index_t *tag_db, const gchar *name)
  * @retval g_hash_table_remove result
  *************************************************************************************************
  **/
-static gboolean tag_delete(tag_index_t *tag_db, const gchar *name) { return g_hash_table_remove(tag_db->tags_by_name, name); }
+static gboolean tag_delete(tag_storage_t *tag_storage, const gchar *name) { return g_hash_table_remove(tag_storage->tags_by_name, name); }
 
 /**
  *************************************************************************************************
@@ -55,30 +58,30 @@ static gboolean tag_delete(tag_index_t *tag_db, const gchar *name) { return g_ha
  * @retval TRUE if tag was successfully attached, FALSE otherwise
  *************************************************************************************************
  **/
-gboolean Tag_AddToTask(tag_index_t *tag_db, const task_t *task, const gchar *tag_name)
+gboolean Tag_AddToTask(tag_storage_t *tag_storage, const task_t *task, const gchar *tag_name)
 {
-    g_return_val_if_fail(tag_index_is_valid(tag_db), FALSE);
+    g_return_val_if_fail(tag_index_is_valid(tag_storage), FALSE);
     g_return_val_if_fail(Task_IsValid(task), FALSE);
     g_return_val_if_fail(string_is_valid(tag_name), FALSE);
 
-    tag_t *tag = tag_get_or_create(tag_db, tag_name);
+    tag_t *tag = tag_get_or_create(tag_storage, tag_name);
 
-    gpointer task_id_ptr = GUINT_TO_POINTER(task->id);
-    GHashTable *task_set = g_hash_table_lookup(tag_db->tasks_by_tag, tag);
+    gpointer task_id_ptr = GUINT_TO_POINTER(*Task_GetID(task));
+    GHashTable *task_set = g_hash_table_lookup(tag_storage->tasks_by_tag, tag);
     if (!task_set) {
         task_set = g_hash_table_new(g_direct_hash, g_direct_equal);
-        g_hash_table_insert(tag_db->tasks_by_tag, tag, task_set);
+        g_hash_table_insert(tag_storage->tasks_by_tag, tag, task_set);
     }
     g_hash_table_add(task_set, task_id_ptr);
 
-    GHashTable *tag_set = g_hash_table_lookup(tag_db->tags_by_task, task_id_ptr);
+    GHashTable *tag_set = g_hash_table_lookup(tag_storage->tags_by_task, task_id_ptr);
     if (!tag_set) {
         tag_set = g_hash_table_new(g_direct_hash, g_direct_equal);
-        g_hash_table_insert(tag_db->tags_by_task, task_id_ptr, tag_set);
+        g_hash_table_insert(tag_storage->tags_by_task, task_id_ptr, tag_set);
     }
 
     if (g_hash_table_add(tag_set, tag) == TRUE) {  // ignore duplicates
-        g_ptr_array_add(task->tags, tag->name);
+        g_ptr_array_add(Task_GetTags(task), tag);
     }
 
     return TRUE;
@@ -91,33 +94,34 @@ gboolean Tag_AddToTask(tag_index_t *tag_db, const task_t *task, const gchar *tag
  * @retval TRUE if tag was removed or does not exist, FALSE otherwise
  *************************************************************************************************
  **/
-gboolean Tag_RemoveFromTask(tag_index_t *tag_db, const task_t *task, const gchar *tag_name)
+gboolean Tag_RemoveFromTask(tag_storage_t *tag_storage, const task_t *task, const gchar *tag_name)
 {
-    g_return_val_if_fail(tag_index_is_valid(tag_db), FALSE);
+    g_return_val_if_fail(tag_index_is_valid(tag_storage), FALSE);
     g_return_val_if_fail(Task_IsValid(task), FALSE);
     g_return_val_if_fail(string_is_valid(tag_name), FALSE);
 
-    tag_t *tag = tag_get(tag_db, tag_name);
+    tag_t *tag = tag_get(tag_storage, tag_name);
     if (!tag) {
         return TRUE;  // nothing to remove
     }
 
-    g_ptr_array_remove_fast(task->tags, tag->name);  // disrupts tag order (ok in our case)
+    g_ptr_array_remove_fast(Task_GetTags(task), tag);  // disrupts tag order (ok in our case)
 
-    GHashTable *tag_set = g_hash_table_lookup(tag_db->tags_by_task, GUINT_TO_POINTER(task->id));
+    gpointer task_id_ptr = GUINT_TO_POINTER(*Task_GetID(task));
+    GHashTable *tag_set = g_hash_table_lookup(tag_storage->tags_by_task, task_id_ptr);
     if (tag_set) {
         g_hash_table_remove(tag_set, tag);
         if (g_hash_table_size(tag_set) == 0) {
-            g_hash_table_remove(tag_db->tags_by_task, GUINT_TO_POINTER(task->id));
+            g_hash_table_remove(tag_storage->tags_by_task, task_id_ptr);
         }
     }
 
-    GHashTable *task_set = g_hash_table_lookup(tag_db->tasks_by_tag, tag);
+    GHashTable *task_set = g_hash_table_lookup(tag_storage->tasks_by_tag, tag);
     if (task_set) {
-        g_hash_table_remove(task_set, GUINT_TO_POINTER(task->id));
+        g_hash_table_remove(task_set, task_id_ptr);
         if (g_hash_table_size(task_set) == 0) {
-            g_hash_table_remove(tag_db->tasks_by_tag, tag);  // do not store detached tags
-            tag_delete(tag_db, tag_name);
+            g_hash_table_remove(tag_storage->tasks_by_tag, tag);  // do not store detached tags
+            tag_delete(tag_storage, tag_name);
         }
     }
 
@@ -126,26 +130,25 @@ gboolean Tag_RemoveFromTask(tag_index_t *tag_db, const task_t *task, const gchar
 
 typedef struct
 {
-    const task_t *task;
-    tag_index_t *tag_db;
+    gpointer task_id_ptr;
+    tag_storage_t *tag_storage;
 } task_to_tag_binding;
 
 static void task_remove_tag_bindings(gpointer data, gpointer user_data)
 {
     const task_to_tag_binding *binding = user_data;
-    tag_index_t *tag_db = binding->tag_db;
-    const task_t *task = binding->task;
-    tag_t *tag = tag_get(tag_db, (gchar *)data);
+    tag_storage_t *tag_storage = binding->tag_storage;
+    tag_t *tag = tag_get(tag_storage, (gchar *)data);
     if (!tag) {
         return;
     }
 
-    GHashTable *task_set = g_hash_table_lookup(tag_db->tasks_by_tag, tag);
+    GHashTable *task_set = g_hash_table_lookup(tag_storage->tasks_by_tag, tag);
     if (task_set) {
-        g_hash_table_remove(task_set, GUINT_TO_POINTER(task->id));
+        g_hash_table_remove(task_set, GUINT_TO_POINTER(binding->task_id_ptr));
         if (g_hash_table_size(task_set) == 0) {
-            g_hash_table_remove(tag_db->tasks_by_tag, tag);  // do not store detached tags
-            tag_delete(tag_db, tag->name);
+            g_hash_table_remove(tag_storage->tasks_by_tag, tag);  // do not store detached tags
+            tag_delete(tag_storage, tag);
         }
     }
 }
@@ -157,19 +160,22 @@ static void task_remove_tag_bindings(gpointer data, gpointer user_data)
  * @retval TRUE if tags were removed or do not exist, FALSE otherwise
  *************************************************************************************************
  **/
-gboolean Tag_RemoveAllFromTask(tag_index_t *tag_db, const task_t *task)
+gboolean Tag_RemoveAllFromTask(tag_storage_t *tag_storage, const task_t *task)
 {
-    g_return_val_if_fail(tag_index_is_valid(tag_db), FALSE);
+    g_return_val_if_fail(tag_index_is_valid(tag_storage), FALSE);
     g_return_val_if_fail(Task_IsValid(task), FALSE);
 
-    g_hash_table_remove(tag_db->tags_by_task, GUINT_TO_POINTER(task->id));
+    gpointer task_id_ptr = GUINT_TO_POINTER(*Task_GetID(task));
+    g_hash_table_remove(tag_storage->tags_by_task, task_id_ptr);
 
     task_to_tag_binding binding = {
-        .task = task,
-        .tag_db = tag_db,
+        .task_id_ptr = task_id_ptr,
+        .tag_storage = tag_storage,
     };
-    g_ptr_array_foreach(task->tags, task_remove_tag_bindings, &binding);
-    g_ptr_array_set_size(task->tags, 0);
+
+    GPtrArray *task_tags = Task_GetTags(task);
+    g_ptr_array_foreach(task_tags, task_remove_tag_bindings, &binding);
+    g_ptr_array_set_size(task_tags, 0);
 
     return TRUE;
 }
@@ -182,17 +188,17 @@ gboolean Tag_RemoveAllFromTask(tag_index_t *tag_db, const task_t *task)
  * @note Function allows to automate memory management: g_autoptr(GPtrArray) ids = Tag_GetAllTasks(...)
  *************************************************************************************************
  **/
-GPtrArray *Tag_GetAllTasks(tag_index_t *tag_db, const gchar *tag_name)
+GPtrArray *Tag_GetAllTasks(tag_storage_t *tag_storage, const gchar *tag_name)
 {
-    g_return_val_if_fail(tag_index_is_valid(tag_db), NULL);
+    g_return_val_if_fail(tag_index_is_valid(tag_storage), NULL);
     g_return_val_if_fail(string_is_valid(tag_name), NULL);
 
-    const tag_t *tag = g_hash_table_lookup(tag_db->tags_by_name, tag_name);
+    const tag_t *tag = g_hash_table_lookup(tag_storage->tags_by_name, tag_name);
     if (!tag) {
         return NULL;
     }
 
-    GHashTable *task_set = g_hash_table_lookup(tag_db->tasks_by_tag, tag);
+    GHashTable *task_set = g_hash_table_lookup(tag_storage->tasks_by_tag, tag);
     if (!task_set || g_hash_table_size(task_set) == 0) {
         return NULL;
     }
@@ -200,28 +206,29 @@ GPtrArray *Tag_GetAllTasks(tag_index_t *tag_db, const gchar *tag_name)
     return g_hash_table_get_values_as_ptr_array(task_set);
 }
 
-guint Tag_GetCount(const tag_index_t *tag_db)
+guint Tag_GetCount(const tag_storage_t *tag_storage)
 {
-    g_return_val_if_fail(tag_index_is_valid(tag_db), 0);
-    return g_hash_table_size(tag_db->tags_by_name);
+    g_return_val_if_fail(tag_index_is_valid(tag_storage), 0);
+    return g_hash_table_size(tag_storage->tags_by_name);
 }
 
-void Tag_IndexInit(tag_index_t *tag_db)
+tag_storage_t *Tag_CreateStorage(void)
 {
-    if (!tag_db) {
-        return;
-    }
+    tag_storage_t *ts = g_new0(tag_storage_t, 1);
 
-    tag_db->tags_by_name = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, tag_free);
-    tag_db->tasks_by_tag = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, (GDestroyNotify)g_hash_table_destroy);
-    tag_db->tags_by_task = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, (GDestroyNotify)g_hash_table_destroy);
+    ts->tags_by_name = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, tag_free);
+    ts->tasks_by_tag = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, (GDestroyNotify)g_hash_table_destroy);
+    ts->tags_by_task = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, (GDestroyNotify)g_hash_table_destroy);
+    return ts;
 }
 
-void Tag_IndexDestroy(tag_index_t *tag_db)
+void Tag_DeleteStorage(tag_storage_t *ts)
 {
-    g_return_if_fail(tag_index_is_valid(tag_db));
+    g_return_if_fail(tag_index_is_valid(ts));
 
-    g_hash_table_destroy(tag_db->tags_by_name);
-    g_hash_table_destroy(tag_db->tasks_by_tag);
-    g_hash_table_destroy(tag_db->tags_by_task);
+    g_hash_table_destroy(ts->tags_by_name);
+    g_hash_table_destroy(ts->tasks_by_tag);
+    g_hash_table_destroy(ts->tags_by_task);
+
+    g_free(ts);
 }

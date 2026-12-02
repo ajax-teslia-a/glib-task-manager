@@ -15,16 +15,11 @@ typedef enum
     CLI_TM_ERROR_INTERNAL,
 } cli_error_t;
 
-typedef struct
-{
-    task_manager_t *tm;
-    GQueue *history;
-    GIOChannel *in;
-    const guint hist_size;
-    gboolean running;
-} cli_t;
+typedef struct _cli_t cli_t;
 
-gboolean CLI_Init(cli_t *cli, GError **error);
-void CLI_Deinit(cli_t *cli);
+cli_t *CLI_Create(task_manager_t *tm, guint hist_size, GError **error);
+void CLI_Delete(cli_t *cli);
 
 gboolean CLI_Start(cli_t *cli, GError **error);
+
+G_DEFINE_AUTOPTR_CLEANUP_FUNC(cli_t, CLI_Delete)

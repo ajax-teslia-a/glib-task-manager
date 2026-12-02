@@ -8,6 +8,15 @@
 G_DEFINE_QUARK(cli-error-quark, cli_error)
 // clang-format on
 
+struct _cli_t
+{
+    task_manager_t *tm;
+    GQueue *history;
+    GIOChannel *in;
+    guint hist_size;
+    gboolean running;
+};
+
 typedef gboolean (*cli_cmd_fn)(cli_t *cli, guint argc, gchar **argv, GError **error);
 
 typedef struct
@@ -313,7 +322,7 @@ gboolean CLI_Start(cli_t *cli, GError **error)
         return FALSE;
     }
 
-    if (cli->hist_size == 0 || cli->history != NULL) {
+    if (cli->hist_size > 0 && cli->history == NULL) {
         g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "cli history must be configured properly");
         return FALSE;
     }
@@ -331,22 +340,25 @@ gboolean CLI_Start(cli_t *cli, GError **error)
     return TRUE;
 }
 
-gboolean CLI_Init(cli_t *cli, GError **error)
+cli_t *CLI_Create(task_manager_t *tm, guint hist_size, GError **error)
 {
-    if (!cli || !cli->tm) {
+    if (!tm) {
         g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "cli_t and tm instances must not be NULL");
-        return FALSE;
+        return NULL;
     }
 
+    cli_t *cli = g_new0(cli_t, 1);
+    cli->tm = tm;
+    cli->hist_size = hist_size;
     if (cli->hist_size > 0) {
         cli->history = g_queue_new();
     }
     cli->in = g_io_channel_unix_new(STDIN_FILENO);
     cli->running = FALSE;
-    return TRUE;
+    return cli;
 }
 
-void CLI_Deinit(cli_t *cli)
+void CLI_Delete(cli_t *cli)
 {
     if (!cli) {
         return;
@@ -360,5 +372,5 @@ void CLI_Deinit(cli_t *cli)
         g_io_channel_unref(cli->in);
     }
 
-    cli->running = FALSE;
+    g_free(cli);
 }

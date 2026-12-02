@@ -1,5 +1,5 @@
 #pragma once
-#include "task_db.h"
+#include "task_storage.h"
 
 #define MIN_PRIORITY_VALUE_DEFAULT 1
 #define MAX_PRIORITY_VALUE_DEFAULT 10
@@ -16,7 +16,7 @@ typedef enum
 
 typedef struct
 {
-    task_db_t *task_db;
+    task_storage_t *task_storage;
     GQueue *run_queue;
     gint min_task_priority;
     gint max_task_priority;
