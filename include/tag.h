@@ -1,8 +1,6 @@
 #pragma once
 #include "task.h"
 
-#define TAG_START_TOKEN '#'
-
 typedef struct
 {
     guint id;

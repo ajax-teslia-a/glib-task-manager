@@ -3,6 +3,7 @@
 
 #define MIN_PRIORITY_VALUE_DEFAULT 1
 #define MAX_PRIORITY_VALUE_DEFAULT 10
+#define TAG_START_TOKEN '#'
 
 #define TM_ERROR tm_error_quark()
 GQuark tm_error_quark(void);

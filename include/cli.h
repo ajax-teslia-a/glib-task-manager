@@ -24,18 +24,7 @@ typedef struct
     gboolean running;
 } cli_t;
 
-typedef gboolean (*cli_cmd_fn)(cli_t *cli, guint argc, gchar **argv, GError **error);
-
-typedef struct
-{
-    const gchar *name;
-    guint min_args;
-    gint max_args;  // not counting the command word; -1 = no upper limit
-    cli_cmd_fn fn;
-    const gchar *usage;  // "e.g. add <priority> <title> [#tag1 #tag2 ...]"
-} cli_cmd_t;
-
 gboolean CLI_Init(cli_t *cli, GError **error);
 void CLI_Deinit(cli_t *cli);
 
-void CLI_Start(cli_t *cli);
+gboolean CLI_Start(cli_t *cli, GError **error);

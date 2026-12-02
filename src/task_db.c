@@ -64,7 +64,6 @@ const task_t *TaskDB_GetById(task_db_t *db, guint id)
 gboolean TaskDB_AddTag(task_db_t *db, guint id, const gchar *tag_name)
 {
     g_return_val_if_fail(task_db_is_valid(db), FALSE);
-    g_return_val_if_fail(string_is_valid(tag_name), FALSE);
 
     const task_t *task = TaskDB_GetById(db, id);
     if (!task) {
@@ -76,7 +75,6 @@ gboolean TaskDB_AddTag(task_db_t *db, guint id, const gchar *tag_name)
 gboolean TaskDB_RemoveTag(task_db_t *db, guint id, const gchar *tag_name)
 {
     g_return_val_if_fail(task_db_is_valid(db), FALSE);
-    g_return_val_if_fail(string_is_valid(tag_name), FALSE);
 
     const task_t *task = TaskDB_GetById(db, id);
     if (!task) {

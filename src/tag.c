@@ -27,26 +27,13 @@ static void tag_free(gpointer data)
     g_free(t);
 }
 
-static tag_t *tag_get(tag_index_t *tag_db, const gchar *name)
-{
-    g_return_val_if_fail(tag_index_is_valid(tag_db), NULL);
-    g_return_val_if_fail(string_is_valid(name), NULL);
-
-    return g_hash_table_lookup(tag_db->tags_by_name, name);
-}
+static tag_t *tag_get(tag_index_t *tag_db, const gchar *name) { return g_hash_table_lookup(tag_db->tags_by_name, name); }
 
 static tag_t *tag_get_or_create(tag_index_t *tag_db, const gchar *name)
 {
-    g_return_val_if_fail(tag_index_is_valid(tag_db), NULL);
-    g_return_val_if_fail(string_is_valid(name), NULL);
-
     tag_t *tag = tag_get(tag_db, name);
     if (!tag) {
         tag = tag_new(tag_db->next_tag_id++, name);
-        if (!tag) {
-            return NULL;
-        }
-
         g_hash_table_insert(tag_db->tags_by_name, tag->name, tag);
     }
     return tag;
@@ -59,13 +46,7 @@ static tag_t *tag_get_or_create(tag_index_t *tag_db, const gchar *name)
  * @retval g_hash_table_remove result
  *************************************************************************************************
  **/
-static gboolean tag_delete(tag_index_t *tag_db, const gchar *name)
-{
-    g_return_val_if_fail(tag_index_is_valid(tag_db), FALSE);
-    g_return_val_if_fail(string_is_valid(name), FALSE);
-
-    return g_hash_table_remove(tag_db->tags_by_name, name);
-}
+static gboolean tag_delete(tag_index_t *tag_db, const gchar *name) { return g_hash_table_remove(tag_db->tags_by_name, name); }
 
 /**
  *************************************************************************************************
@@ -81,9 +62,6 @@ gboolean Tag_AddToTask(tag_index_t *tag_db, const task_t *task, const gchar *tag
     g_return_val_if_fail(string_is_valid(tag_name), FALSE);
 
     tag_t *tag = tag_get_or_create(tag_db, tag_name);
-    if (!tag) {
-        return FALSE;
-    }
 
     gpointer task_id_ptr = GUINT_TO_POINTER(task->id);
     GHashTable *task_set = g_hash_table_lookup(tag_db->tasks_by_tag, tag);

@@ -8,18 +8,19 @@
 G_DEFINE_QUARK(cli-error-quark, cli_error)
 // clang-format on
 
-static gboolean cli_is_valid(const cli_t *cli)
+typedef gboolean (*cli_cmd_fn)(cli_t *cli, guint argc, gchar **argv, GError **error);
+
+typedef struct
 {
-    return (cli != NULL && cli->tm != NULL && (cli->hist_size == 0 || cli->history != NULL) && cli->in != NULL);
-}
+    const gchar *name;
+    guint min_args;
+    gint max_args;  // not counting the command word; -1 = no upper limit
+    cli_cmd_fn fn;
+    const gchar *usage;  // "e.g. add <priority> <title> [#tag1 #tag2 ...]"
+} cli_cmd_t;
 
 static gboolean cmd_add(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if (!cli_is_valid(cli) || !argv || !*argv) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "Command arguments must be valid");
-        return FALSE;
-    }
-
     gint64 priority;
     if (!g_ascii_string_to_signed(argv[1], 10, G_MININT, G_MAXINT, &priority, error)) {
         return FALSE;
@@ -40,22 +41,12 @@ static gboolean cmd_add(cli_t *cli, guint argc, gchar **argv, GError **error)
 
 static gboolean cmd_del(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if (!cli_is_valid(cli) || !argv || !*argv) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "Command arguments must be valid");
-        return FALSE;
-    }
-
     guint id;
     return parse_uint(argv[1], &id, error) && TM_HandleDelCmd(cli->tm, id, error);
 }
 
 static gboolean cmd_tag(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if (!cli_is_valid(cli) || !argv || !*argv) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "Command arguments must be valid");
-        return FALSE;
-    }
-
     if ((argv[2])[0] != TAG_START_TOKEN) {
         g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Tag must start with \"%c\" token", TAG_START_TOKEN);
         return FALSE;
@@ -72,11 +63,6 @@ static gboolean cmd_tag(cli_t *cli, guint argc, gchar **argv, GError **error)
 
 static gboolean cmd_untag(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if (!cli_is_valid(cli) || !argv || !*argv) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "Command arguments must be valid");
-        return FALSE;
-    }
-
     if ((argv[2])[0] != TAG_START_TOKEN) {
         g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Tag must start with \"%c\" token", TAG_START_TOKEN);
         return FALSE;
@@ -93,11 +79,6 @@ static gboolean cmd_untag(cli_t *cli, guint argc, gchar **argv, GError **error)
 
 static gboolean cmd_find(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if (!cli_is_valid(cli) || !argv || !*argv) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "Command arguments must be valid");
-        return FALSE;
-    }
-
     if ((argv[1])[0] != TAG_START_TOKEN) {
         g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Tag must start with \"%c\" token", TAG_START_TOKEN);
         return FALSE;
@@ -114,11 +95,6 @@ static gboolean cmd_find(cli_t *cli, guint argc, gchar **argv, GError **error)
 
 static gboolean cmd_top(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if (!cli_is_valid(cli) || !argv || !*argv) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "Command arguments must be valid");
-        return FALSE;
-    }
-
     guint n;
     if (!parse_uint(argv[1], &n, error)) {
         return FALSE;
@@ -134,22 +110,12 @@ static gboolean cmd_top(cli_t *cli, guint argc, gchar **argv, GError **error)
 
 static gboolean cmd_enqueue(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if (!cli_is_valid(cli) || !argv || !*argv) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "Command arguments must be valid");
-        return FALSE;
-    }
-
     guint id;
     return parse_uint(argv[1], &id, error) && TM_HandleEnqueueCmd(cli->tm, id, error);
 }
 
 static gboolean cmd_run(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if (!cli_is_valid(cli)) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "Command arguments must be valid");
-        return FALSE;
-    }
-
     g_autoptr(GString) out = TM_HandleRunCmd(cli->tm, error);
     if (!out) {
         return FALSE;
@@ -160,11 +126,6 @@ static gboolean cmd_run(cli_t *cli, guint argc, gchar **argv, GError **error)
 
 static gboolean cmd_history(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if (!cli_is_valid(cli)) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "Command arguments must be valid");
-        return FALSE;
-    }
-
     if (cli->hist_size == 0 || cli->history == NULL) {
         g_set_error_literal(error, CLI_ERROR, CLI_ERROR_USAGE, "Command history is disabled");
         return FALSE;
@@ -183,11 +144,6 @@ static gboolean cmd_history(cli_t *cli, guint argc, gchar **argv, GError **error
 
 static gboolean cmd_stats(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if (!cli_is_valid(cli)) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "Command arguments must be valid");
-        return FALSE;
-    }
-
     tm_stats_t st;
     if (!TM_HandleStatsCmd(cli->tm, &st, error)) {
         return FALSE;
@@ -198,16 +154,13 @@ static gboolean cmd_stats(cli_t *cli, guint argc, gchar **argv, GError **error)
 
 static gboolean cmd_quit(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if (!cli_is_valid(cli)) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "Command arguments must be valid");
-        return FALSE;
-    }
-
     cli->running = FALSE;
     return TRUE;
 }
 
 static gboolean cmd_help(cli_t *cli, guint argc, gchar **argv, GError **error);
+
+// adapters are called only from cli_dispatch_cmd, which guarantees a valid cli, argc within [min, max] and a NULL-terminated argv
 static const cli_cmd_t commands[] = {
     {"add", 2, -1, cmd_add, "add <priority> <title> [#tag1 #tag2 ...]"},
     {"del", 1, 1, cmd_del, "del <id>"},
@@ -256,8 +209,6 @@ static gboolean cli_dispatch_cmd(cli_t *cli, guint argc, gchar **argv, GError **
 
 static gboolean cli_history_record_cmd(cli_t *cli, const gchar *cmd)
 {
-    g_return_val_if_fail(cli_is_valid(cli), FALSE);
-    g_return_val_if_fail(string_is_valid(cmd), FALSE);
     if (cli->hist_size != 0) {
         g_return_val_if_fail(cli->history != NULL, FALSE);
     }
@@ -275,18 +226,14 @@ static gboolean cli_history_record_cmd(cli_t *cli, const gchar *cmd)
 
 static gchar *cli_read_line(GIOChannel *in, GError **error)
 {
-    if (!in) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "GIOChannel is not initialized");
-        return NULL;
-    }
-
     g_print("> ");
     fflush(stdout);
 
     g_autofree gchar *line = NULL;
     GIOStatus st = g_io_channel_read_line(in, &line, NULL, NULL, error);
 
-    if (st == G_IO_STATUS_EOF) {
+    // catch Ctrl+D or other IO errors
+    if (st == G_IO_STATUS_EOF || st == G_IO_STATUS_ERROR) {
         g_print("\n");
         line = g_strdup("quit");
         return g_steal_pointer(&line);
@@ -324,8 +271,6 @@ static gboolean cli_line_is_clean(const gchar *line, GError **error)
 
 static gboolean cli_handle_cmd(cli_t *cli)
 {
-    g_return_val_if_fail(cli_is_valid(cli), FALSE);
-
     g_autoptr(GError) err = NULL;
     g_autofree gchar *line = cli_read_line(cli->in, &err);
     if (!line) {
@@ -361,12 +306,29 @@ static gboolean cli_handle_cmd(cli_t *cli)
     return TRUE;
 }
 
-void CLI_Start(cli_t *cli)
+gboolean CLI_Start(cli_t *cli, GError **error)
 {
+    if (!cli || !cli->tm) {
+        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "cli_t and tm instances must not be NULL");
+        return FALSE;
+    }
+
+    if (cli->hist_size == 0 || cli->history != NULL) {
+        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "cli history must be configured properly");
+        return FALSE;
+    }
+
+    if (!cli->in) {
+        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "GIOChannel is not initialized");
+        return FALSE;
+    }
+
     cli->running = TRUE;
     while (cli->running) {
         cli_handle_cmd(cli);
     }
+
+    return TRUE;
 }
 
 gboolean CLI_Init(cli_t *cli, GError **error)

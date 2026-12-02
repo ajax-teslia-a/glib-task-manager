@@ -33,7 +33,9 @@ int main(void)
         return EXIT_FAILURE;
     }
 
-    CLI_Start(&cli);  // loops until "quit" command or EOF
+    if (!CLI_Start(&cli, &err)) {  // loops until "quit" command or EOF
+        g_printerr("CLI_Start failed: %s\n", err->message);
+    }
 
     CLI_Deinit(&cli);
     return 0;
