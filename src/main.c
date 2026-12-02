@@ -15,19 +15,25 @@ int main(void)
     setlocale(LC_ALL, "");
     print_welcome_message();
 
-    g_autoptr(task_manager_t) tm = TM_Create(MIN_PRIORITY_VALUE_DEFAULT, MAX_PRIORITY_VALUE_DEFAULT, NULL);
-
     g_autoptr(GError) err = NULL;
+    g_autoptr(task_manager_t) tm = TM_Create(MIN_PRIORITY_VALUE_DEFAULT, MAX_PRIORITY_VALUE_DEFAULT, &err);
+    if (!tm) {
+        g_printerr("TM_Create failed: %s\n", err->message);
+        return EXIT_FAILURE;
+    }
+
     cli_t cli = {
         .tm = tm,
         .hist_size = CLI_CMD_HISTORY_SIZE_DEFAULT,
     };
+
     if (!CLI_Init(&cli, &err)) {
         g_printerr("CLI_Init failed: %s\n", err->message);
-        g_clear_error(&err);
+        CLI_Deinit(&cli);
+        return EXIT_FAILURE;
     }
 
-    CLI_Start(&cli);  // loops until "quit" command
+    CLI_Start(&cli);  // loops until "quit" command or EOF
 
     CLI_Deinit(&cli);
     return 0;

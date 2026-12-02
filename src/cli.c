@@ -258,7 +258,9 @@ static gboolean cli_history_record_cmd(cli_t *cli, const gchar *cmd)
 {
     g_return_val_if_fail(cli_is_valid(cli), FALSE);
     g_return_val_if_fail(string_is_valid(cmd), FALSE);
-    g_return_val_if_fail((cli->hist_size != 0 && cli->history != NULL), FALSE);
+    if (cli->hist_size != 0) {
+        g_return_val_if_fail(cli->history != NULL, FALSE);
+    }
 
     if (cli->history->length == cli->hist_size) {
         gchar *first_cmd = g_queue_pop_head(cli->history);
@@ -384,9 +386,17 @@ gboolean CLI_Init(cli_t *cli, GError **error)
 
 void CLI_Deinit(cli_t *cli)
 {
-    if (cli->hist_size > 0) {
+    if (!cli) {
+        return;
+    }
+
+    if (cli->hist_size > 0 && cli->history != NULL) {
         g_queue_free_full(cli->history, g_free);
     }
-    g_io_channel_unref(cli->in);
+
+    if (cli->in != NULL) {
+        g_io_channel_unref(cli->in);
+    }
+
     cli->running = FALSE;
 }
