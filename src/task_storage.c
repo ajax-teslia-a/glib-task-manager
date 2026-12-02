@@ -58,7 +58,11 @@ gboolean TaskStorage_Remove(task_storage_t *storage, guint id)
         return FALSE;
     }
 
-    Tag_RemoveAllFromTask(storage->tags, g_sequence_get(it));
+    task_t *task = g_sequence_get(it);
+    GPtrArray *task_tags = Task_GetTags(task);
+    for (guint i = 0; i < task_tags->len; i++) {
+        Tag_RemoveFromTask(storage->tags, id, g_ptr_array_index(task_tags, i));
+    }
     g_hash_table_remove(storage->task_by_id, GUINT_TO_POINTER(id));
     g_sequence_remove(it);
     return TRUE;
@@ -106,7 +110,14 @@ gboolean TaskStorage_AddTag(task_storage_t *storage, guint id, const gchar *tag_
     if (!task) {
         return FALSE;
     }
-    return Tag_AddToTask(storage->tags, task, tag_name);
+
+    const tag_t *tag = Tag_AddToTask(storage->tags, id, tag_name);
+    if (!tag) {
+        return FALSE;
+    }
+
+    g_ptr_array_add(Task_GetTags(task), (gpointer)tag);
+    return TRUE;
 }
 
 gboolean TaskStorage_RemoveTag(task_storage_t *storage, guint id, const gchar *tag_name)
@@ -117,7 +128,14 @@ gboolean TaskStorage_RemoveTag(task_storage_t *storage, guint id, const gchar *t
     if (!task) {
         return FALSE;
     }
-    return Tag_RemoveFromTask(storage->tags, task, tag_name);
+
+    gpointer removed_tag = Tag_RemoveFromTask(storage->tags, id, tag_name);
+    if (removed_tag == NULL) {
+        return FALSE;
+    }
+
+    g_ptr_array_remove_fast(Task_GetTags(task), removed_tag);  // disrupts tag order (ok in our case)
+    return TRUE;
 }
 
 /**
