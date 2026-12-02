@@ -1,5 +1,8 @@
 #include "manager.h"
+#include "cli.h"
 #include "util.h"
+
+#include <locale.h>
 
 static void print_welcome_message(void)
 {
@@ -9,86 +12,23 @@ static void print_welcome_message(void)
 
 int main(void)
 {
+    setlocale(LC_ALL, "");
     print_welcome_message();
 
-    task_manager_t *tm = TM_Create(MIN_PRIORITY_VALUE_DEFAULT, MAX_PRIORITY_VALUE_DEFAULT, NULL);
+    g_autoptr(task_manager_t) tm = TM_Create(MIN_PRIORITY_VALUE_DEFAULT, MAX_PRIORITY_VALUE_DEFAULT, NULL);
 
-    if (!TM_HandleAddCmd(tm, 1, "task1", NULL, NULL)) {
-        g_print("error 1\n");
+    g_autoptr(GError) err = NULL;
+    cli_t cli = {
+        .tm = tm,
+        .hist_size = CLI_CMD_HISTORY_SIZE_DEFAULT,
+    };
+    if (!CLI_Init(&cli, &err)) {
+        g_printerr("CLI_Init failed: %s\n", err->message);
+        g_clear_error(&err);
     }
 
-    if (!TM_HandleAddCmd(tm, 1, "task2", NULL, NULL)) {
-        g_print("error 2\n");
-    }
+    CLI_Start(&cli);  // loops until "quit" command
 
-    {
-        g_autoptr(GPtrArray) tags = g_ptr_array_new();
-        g_ptr_array_add(tags, "tag1");
-        g_ptr_array_add(tags, "tag2");
-
-        if (!TM_HandleAddCmd(tm, 3, "task3", tags, NULL)) {
-            g_print("error 3\n");
-        }
-    }
-
-    {
-        g_autoptr(GString) output = TM_HandleTopCmd(tm, 5, NULL);
-        if (!output) {
-            g_print("error 4\n");
-        } else {
-            g_print("%s", output->str);
-        }
-    }
-
-    {
-        g_autoptr(GString) output = TM_HandleFindCmd(tm, "tag1", NULL);
-        if (!output) {
-            g_print("error 5\n");
-        } else {
-            g_print("%s", output->str);
-        }
-    }
-
-    if (!TM_HandleTagCmd(tm, 1, "tag1", NULL)) {
-        g_print("error 6\n");
-    }
-
-    if (!TM_HandleUntagCmd(tm, 2, "tag2", NULL)) {
-        g_print("error 7\n");
-    }
-
-    {
-        g_autoptr(GString) output = TM_HandleFindCmd(tm, "tag1", NULL);
-        if (!output) {
-            g_print("error 8\n");
-        } else {
-            g_print("%s", output->str);
-        }
-    }
-
-    TM_HandleEnqueueCmd(tm, 0, NULL);
-    TM_HandleEnqueueCmd(tm, 1, NULL);
-    TM_HandleEnqueueCmd(tm, 2, NULL);
-    TM_HandleDelCmd(tm, 1, NULL);
-
-    {
-        g_autoptr(GString) output = TM_HandleRunCmd(tm, NULL);
-        if (!output) {
-            g_print("error 9\n");
-        } else {
-            g_print("%s", output->str);
-        }
-    }
-
-    {
-        g_autoptr(GString) output = TM_HandleRunCmd(tm, NULL);
-        if (!output) {
-            g_print("error 10\n");
-        } else {
-            g_print("%s", output->str);
-        }
-    }
-
-    TM_Delete(tm);
+    CLI_Deinit(&cli);
     return 0;
 }

@@ -44,7 +44,7 @@ gboolean TM_HandleAddCmd(task_manager_t *tm, gint priority, const gchar *title, 
         for (guint i = 0; i < tags->len; i++) {
             if (!TaskDB_AddTag(tm->task_db, task->id, g_ptr_array_index(tags, i))) {
                 // Virtually unreachable
-                g_set_error(error, TM_ERROR, TM_ERROR_INTERNAL, "Error occurred while processing task tag (#%s)",
+                g_set_error(error, TM_ERROR, TM_ERROR_INTERNAL, "Error occurred while processing task tag (%c%s)", TAG_START_TOKEN,
                     (gchar *)g_ptr_array_index(tags, i));
                 TaskDB_Remove(tm->task_db, task->id);
                 return FALSE;
@@ -133,11 +133,11 @@ GString *TM_HandleFindCmd(task_manager_t *tm, const gchar *tag_name, GError **er
     GString *find_out = g_string_new(NULL);
     g_autoptr(GPtrArray) tasks = TaskDB_FindByTag(tm->task_db, tag_name);
     if (!tasks || tasks->len == 0) {
-        g_string_append_printf(find_out, "Not found any references to tag: #%s\n", tag_name);
+        g_string_append_printf(find_out, "Not found any references to tag: %c%s\n", TAG_START_TOKEN, tag_name);
         return find_out;
     }
 
-    g_string_append_printf(find_out, "Task list for tag (#%s):\n", tag_name);
+    g_string_append_printf(find_out, "Task list for tag (%c%s):\n", TAG_START_TOKEN, tag_name);
     for (guint i = 0; i < tasks->len; i++) {
         const task_t *task = g_ptr_array_index(tasks, i);
         g_autofree gchar *created_at_str = format_timestamp(task->created_at);
@@ -147,7 +147,7 @@ GString *TM_HandleFindCmd(task_manager_t *tm, const gchar *tag_name, GError **er
             g_string_append_printf(find_out, ", other tags: ");
             for (guint j = 0; j < task->tags->len; j++) {
                 if (g_strcmp0(tag_name, g_ptr_array_index(task->tags, j)) != 0) {
-                    g_string_append_printf(find_out, "#%s ", (gchar *)g_ptr_array_index(task->tags, j));
+                    g_string_append_printf(find_out, "%c%s ", TAG_START_TOKEN, (gchar *)g_ptr_array_index(task->tags, j));
                 }
             }
         }
@@ -188,7 +188,7 @@ GString *TM_HandleTopCmd(task_manager_t *tm, guint n, GError **error)
         if (task->tags->len > 0) {
             g_string_append_printf(top_out, ", tags: ");
             for (guint j = 0; j < task->tags->len; j++) {
-                g_string_append_printf(top_out, "#%s ", (gchar *)g_ptr_array_index(task->tags, j));
+                g_string_append_printf(top_out, "%c%s ", TAG_START_TOKEN, (gchar *)g_ptr_array_index(task->tags, j));
             }
         }
 
@@ -246,7 +246,7 @@ GString *TM_HandleRunCmd(task_manager_t *tm, GError **error)
     }
 
     if (run_out->len == 0) {
-        g_string_append_printf(run_out, "Run queue is empty!");
+        g_string_append_printf(run_out, "Run queue is empty\n");
     }
 
     return run_out;

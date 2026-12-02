@@ -29,3 +29,13 @@ G_GNUC_WARN_UNUSED_RESULT static inline gchar *format_timestamp(gint64 ts_us)
                            ":%03" G_GUINT64_FORMAT ">",
         sign, hours, minutes, seconds, millis, micros);
 }
+
+static gboolean parse_uint(const gchar *s, guint *out, GError **error)
+{
+    guint64 v;
+    if (!g_ascii_string_to_unsigned(s, 10, 0, G_MAXUINT, &v, error)) {
+        return FALSE;
+    }
+    *out = (guint)v;
+    return TRUE;
+}

@@ -4,14 +4,6 @@
 #define MIN_PRIORITY_VALUE_DEFAULT 1
 #define MAX_PRIORITY_VALUE_DEFAULT 10
 
-typedef struct
-{
-    task_db_t *task_db;
-    GQueue *run_queue;
-    gint min_task_priority;
-    gint max_task_priority;
-} task_manager_t;
-
 #define TM_ERROR tm_error_quark()
 GQuark tm_error_quark(void);
 typedef enum
@@ -20,6 +12,14 @@ typedef enum
     TM_ERROR_NOT_FOUND,    // no task with that id
     TM_ERROR_INTERNAL,     // a lower layer failed unexpectedly
 } tm_error_t;
+
+typedef struct
+{
+    task_db_t *task_db;
+    GQueue *run_queue;
+    gint min_task_priority;
+    gint max_task_priority;
+} task_manager_t;
 
 typedef struct
 {
@@ -40,3 +40,6 @@ GString *TM_HandleTopCmd(task_manager_t *tm, guint n, GError **error) G_GNUC_WAR
 gboolean TM_HandleEnqueueCmd(task_manager_t *tm, guint id, GError **error);
 GString *TM_HandleRunCmd(task_manager_t *tm, GError **error) G_GNUC_WARN_UNUSED_RESULT;
 gboolean TM_HandleStatsCmd(task_manager_t *tm, tm_stats_t *out, GError **error);
+
+// Register the cleanup function for g_autoptr(task_manager_t)
+G_DEFINE_AUTOPTR_CLEANUP_FUNC(task_manager_t, TM_Delete)
