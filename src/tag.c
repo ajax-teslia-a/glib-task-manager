@@ -69,8 +69,7 @@ const tag_t *Tag_AddToTask(tag_storage_t *tag_storage, guint task_id, const gcha
         g_hash_table_insert(tag_storage->tasks_by_tag, tag, task_set);
     }
 
-    g_hash_table_add(task_set, task_id_ptr);
-    return tag;
+    return g_hash_table_add(task_set, task_id_ptr) ? tag : NULL;
 }
 
 /**

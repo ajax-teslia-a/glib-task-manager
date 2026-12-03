@@ -14,13 +14,7 @@ typedef enum
     TM_ERROR_INTERNAL,     // a lower layer failed unexpectedly
 } tm_error_t;
 
-typedef struct
-{
-    task_storage_t *task_storage;
-    GQueue *run_queue;
-    gint min_task_priority;
-    gint max_task_priority;
-} task_manager_t;
+typedef struct _task_manager_t task_manager_t;
 
 typedef struct
 {

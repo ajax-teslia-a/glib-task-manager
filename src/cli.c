@@ -28,6 +28,61 @@ typedef struct
     const gchar *usage;  // "e.g. add <priority> <title> [#tag1 #tag2 ...]"
 } cli_cmd_t;
 
+static gchar *parse_title(guint argc, gchar **argv, guint *out_end_idx, GError **error)
+{
+    if (argv[0][0] == TAG_START_TOKEN) {
+        g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Task title should not start with token tag: %c", TAG_START_TOKEN);
+        return NULL;
+    }
+
+    // check if starts with " to handle multiword titles
+    g_autoptr(GString) title = g_string_new(argv[0]);
+    guint title_end_idx = 1;
+    if (argv[0][0] != '"') {
+        *out_end_idx = title_end_idx;
+        return g_string_free(g_steal_pointer(&title), FALSE);
+    }
+
+    for (; title_end_idx < argc; title_end_idx++) {
+        g_string_append(title, " ");
+        g_string_append(title, argv[title_end_idx]);
+        if (argv[title_end_idx][strlen(argv[title_end_idx]) - 1] == '"') {
+            break;
+        }
+    }
+
+    if (title->str[title->len - 1] != '"') {
+        g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Multiword title should be enclosed by \" character");
+        return NULL;
+    }
+
+    *out_end_idx = title_end_idx + 1;
+    g_string_truncate(title, title->len - 1);  // remove trailing quote
+    g_string_erase(title, 0, 1);               // remove leading quote
+
+    return g_strstrip(g_string_free(g_steal_pointer(&title), FALSE));  // remove other surrounding whitespaces
+}
+
+static GPtrArray *parse_tags(guint argc, gchar **argv, GError **error)
+{
+    g_autoptr(GHashTable) unique_tags = g_hash_table_new(g_str_hash, g_str_equal);
+    for (guint i = 0; i < argc; i++) {
+        if ((argv[i])[0] != TAG_START_TOKEN) {
+            g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE,
+                "Found malformed tag: \"%s\". Tag should be single word and start with \'%c\' token\n", argv[i], TAG_START_TOKEN);
+            return NULL;
+        }
+
+        memmove(argv[i], argv[i] + 1, strlen(argv[i]));  // strip tag token
+        if (!g_hash_table_add(unique_tags, argv[i])) {
+            g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Found duplicate tag: \"#%s\"\n", argv[i]);
+            return NULL;
+        }
+    }
+
+    return g_hash_table_get_keys_as_ptr_array(unique_tags);
+}
+
 static gboolean cmd_add(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
     gint64 priority;
@@ -35,17 +90,23 @@ static gboolean cmd_add(cli_t *cli, guint argc, gchar **argv, GError **error)
         return FALSE;
     }
 
+    const guint title_start_idx = 2;
+    guint title_end_idx = 0;
+    g_autofree gchar *title = parse_title(argc - title_start_idx, &(argv[title_start_idx]), &title_end_idx, error);
+    if (title == NULL) {
+        return FALSE;
+    }
+
+    const guint tag_start_offset = title_start_idx + title_end_idx;
     g_autoptr(GPtrArray) tags = NULL;
-    if (argc > 3) {
-        tags = g_ptr_array_new();
-        for (guint i = 3; i < argc; i++) {
-            if ((argv[i])[0] == TAG_START_TOKEN) {
-                memmove(argv[i], argv[i] + 1, strlen(argv[i]));
-                g_ptr_array_add(tags, argv[i]);
-            }
+    if (tag_start_offset < argc) {
+        tags = parse_tags(argc - tag_start_offset, &(argv[tag_start_offset]), error);
+        if (!tags) {
+            return FALSE;
         }
     }
-    return TM_HandleAddCmd(cli->tm, (gint)priority, argv[2], tags, error);
+
+    return TM_HandleAddCmd(cli->tm, (gint)priority, title, tags, error);
 }
 
 static gboolean cmd_del(cli_t *cli, guint argc, gchar **argv, GError **error)

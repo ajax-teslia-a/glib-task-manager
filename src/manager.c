@@ -5,6 +5,14 @@
 G_DEFINE_QUARK(tm-error-quark, tm_error)
 // clang-format on
 
+struct _task_manager_t
+{
+    task_storage_t *task_storage;
+    GQueue *run_queue;
+    gint min_task_priority;
+    gint max_task_priority;
+};
+
 static gboolean tm_is_valid(task_manager_t *tm) { return (tm != NULL && tm->task_storage != NULL && tm->run_queue != NULL); }
 
 gboolean TM_HandleAddCmd(task_manager_t *tm, gint priority, const gchar *title, GPtrArray *tags, GError **error)
@@ -43,9 +51,8 @@ gboolean TM_HandleAddCmd(task_manager_t *tm, gint priority, const gchar *title, 
     if (tags) {
         for (guint i = 0; i < tags->len; i++) {
             if (!TaskStorage_AddTag(tm->task_storage, *task_id, g_ptr_array_index(tags, i))) {
-                // Virtually unreachable
-                g_set_error(error, TM_ERROR, TM_ERROR_INTERNAL, "Error occurred while processing task tag (%c%s)", TAG_START_TOKEN,
-                    (gchar *)g_ptr_array_index(tags, i));
+                g_set_error(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Found duplicate tag (%c%s) or other internal error occurred",
+                    TAG_START_TOKEN, (gchar *)g_ptr_array_index(tags, i));
                 TaskStorage_Remove(tm->task_storage, *task_id);
                 return FALSE;
             }
@@ -83,8 +90,13 @@ gboolean TM_HandleTagCmd(task_manager_t *tm, guint id, const gchar *tag_name, GE
         return FALSE;
     }
 
-    if (!TaskStorage_AddTag(tm->task_storage, id, tag_name)) {
+    if (!TaskStorage_TaskExists(tm->task_storage, id)) {
         g_set_error(error, TM_ERROR, TM_ERROR_NOT_FOUND, "Task with id=(%u) not found", id);
+        return FALSE;
+    }
+
+    if (!TaskStorage_AddTag(tm->task_storage, id, tag_name)) {
+        g_set_error(error, TM_ERROR, TM_ERROR_NOT_FOUND, "Found duplicate tag: \"%c%s\"", TAG_START_TOKEN, tag_name);
         return FALSE;
     }
 
@@ -103,8 +115,13 @@ gboolean TM_HandleUntagCmd(task_manager_t *tm, guint id, const gchar *tag_name, 
         return FALSE;
     }
 
-    if (!TaskStorage_RemoveTag(tm->task_storage, id, tag_name)) {
+    if (!TaskStorage_TaskExists(tm->task_storage, id)) {
         g_set_error(error, TM_ERROR, TM_ERROR_NOT_FOUND, "Task with id=(%u) not found", id);
+        return FALSE;
+    }
+
+    if (!TaskStorage_RemoveTag(tm->task_storage, id, tag_name)) {
+        g_set_error(error, TM_ERROR, TM_ERROR_NOT_FOUND, "Task with id=(%u) has no tag \"%c%s\" attached", id, TAG_START_TOKEN, tag_name);
         return FALSE;
     }
 

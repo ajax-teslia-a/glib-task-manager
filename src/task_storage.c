@@ -6,10 +6,10 @@
 
 struct _task_storage_t
 {
-    GSequence *tasks;        // owns Task* instances
+    GSequence *tasks;        // owns task_t* instances
     GHashTable *task_by_id;  // maps task id to sequence iter
     guint next_task_id;
-    tag_storage_t *tags;  // maps tags to ids bidirectionally
+    tag_storage_t *tags;  // maps tags to ids
 };
 
 static gboolean task_storage_is_valid(const task_storage_t *storage)
@@ -23,7 +23,7 @@ static gint compare_tasks(gconstpointer a, gconstpointer b, gpointer user_data)
     const task_t *task_b = (const task_t *)b;  // new task to insert
 
     // treat a new task with the same prio as a bigger one to keep tasks sorted in insertion order
-    if (Task_GetPriority(task_a) >= Task_GetPriority(task_b)) {
+    if (*Task_GetPriority(task_a) >= *Task_GetPriority(task_b)) {
         return -1;
     } else {
         return 1;
@@ -134,8 +134,7 @@ gboolean TaskStorage_RemoveTag(task_storage_t *storage, guint id, const gchar *t
         return FALSE;
     }
 
-    g_ptr_array_remove_fast(Task_GetTags(task), removed_tag);  // disrupts tag order (ok in our case)
-    return TRUE;
+    return g_ptr_array_remove_fast(Task_GetTags(task), removed_tag);  // disrupts tag order (ok in our case)
 }
 
 /**
