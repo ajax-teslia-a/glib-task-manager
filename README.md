@@ -20,26 +20,24 @@ cmake --build --preset debug -- -j$(nproc)
 
 The program reads one command per line. Tags are written with a leading `#`.
 
-| Command                                    | Description                                                                 |
-| ------------------------------------------ | --------------------------------------------------------------------------- |
-| `add <priority> <title> [#tag1 #tag2 ...]` | Create a task. Priority is 1..10 (higher runs first)                        |
-| `del <id>`                                 | Delete a task (also removes it from the run queue)                          |
-| `tag <id> <#tag>`                          | Attach a tag to a task                                                      |
-| `untag <id> <#tag>`                        | Detach a tag from a task                                                    |
-| `find <#tag>`                              | List tasks that have the tag                                                |
-| `top <n>`                                  | List the first `n` tasks by priority; equal priorities keep insertion order |
-| `enqueue <id>`                             | Append a task to the run queue (re-enqueueing moves it to the tail)         |
-| `run`                                      | Run the task at the head of the queue and remove it                         |
-| `history`                                  | Show the last 10 commands                                                   |
-| `stats`                                    | Show task, unique tag and queue counts                                      |
-| `help` / `quit`                            | Show usage / exit (Ctrl-D also exits)                                       |
+| Command                                    | Description                                                                                                                                    |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `add <priority> <title> [#tag1 #tag2 ...]` | Create a task. Priority is 1..10 (higher runs first). A title is one word, or several words in double quotes: `add 5 "write the report" #work` |
+| `del <id>`                                 | Delete a task (also removes it from the run queue)                                                                                             |
+| `tag <id> <#tag>`                          | Attach a tag to a task (error if already attached)                                                                                             |
+| `untag <id> <#tag>`                        | Detach a tag from a task (error if not attached)                                                                                               |
+| `find <#tag>`                              | List tasks that have the tag                                                                                                                   |
+| `top <n>`                                  | List the first `n` tasks by priority; equal priorities keep insertion order                                                                    |
+| `enqueue <id>`                             | Append a task to the run queue (re-enqueueing moves it to the tail)                                                                            |
+| `run`                                      | Run the task at the head of the queue and remove it                                                                                            |
+| `history`                                  | Show the last 10 commands                                                                                                                      |
+| `stats`                                    | Show task, unique tag and queue counts                                                                                                         |
+| `help` / `quit`                            | Show usage / exit (Ctrl-D also exits)                                                                                                          |
 
 Errors are reported on stderr and never stop the program.
 
 ### Known limitations
 
-- A title is a single word: quotes are not interpreted, and extra words after the title are ignored.
-- Task ids start at 0.
 - The order of `find` results is not defined.
 
 ## Valgrind
@@ -51,7 +49,13 @@ G_DEBUG=gc-friendly valgrind --leak-check=full --errors-for-leak-kinds=definite,
 GLib keeps a few internal allocations (for example the charset cache) until exit. Valgrind reports them as
 "still reachable"; only "definitely" and "indirectly lost" blocks are leaks.
 
-Or run the `valgrind` task in Zed.
+`tests/valgrind/session.txt` is a ready-made command list that exercises most of the program in one run
+(valid and invalid input for every command, tag cleanup, the run queue, history overflow and end of input):
+
+```bash
+G_DEBUG=gc-friendly valgrind --leak-check=full --errors-for-leak-kinds=definite,indirect --error-exitcode=9 \
+    ./build/debug/bin/glib_task_manager < tests/valgrind/session.txt
+```
 
 ## Tests
 
@@ -74,4 +78,7 @@ Without `libcmocka-dev` the tests are skipped with a warning (or pass `-DBUILD_T
 
 4 spaces, 140 columns, Mozilla braces, left pointer alignment (see `.clang-format`).
 Module-prefixed functions (`TaskStorage_Add`, `TM_HandleAddCmd`), `_t` types, `-Wall -Wextra` flags.
+Types are opaque (`task_t`, `task_storage_t`, `tag_storage_t`, `cli_t`): the struct lives in the `.c` file and
+modules talk through functions and task ids. A public function checks its own arguments; a `static` function
+trusts its caller.
 Editor setup is in `.zed/` (clangd + format on save) and `.clangd` (clang-tidy checks).
