@@ -1,4 +1,4 @@
-# task_storage_t Structure
+# task_repository_t Structure
 
 ## Who owns what
 
@@ -6,13 +6,13 @@
 classDiagram
 direction LR
 
-    class task_storage_t {
+    class task_repository_t {
         GSequence* tasks
         GHashTable* task_by_id
-        tag_storage_t* tags
+        tag_repository_t* tags
     }
 
-    class tag_storage_t {
+    class tag_repository_t {
         GHashTable* tags_by_name
         GHashTable* tasks_by_tag
     }
@@ -29,9 +29,9 @@ direction LR
         gchar**
     }
 
-    task_storage_t *-- task_t : tasks owns
-    task_storage_t *-- tag_storage_t : tags owns
-    tag_storage_t *-- tag_t : tags_by_name owns
+    task_repository_t *-- task_t : tasks owns
+    task_repository_t *-- tag_repository_t : tags owns
+    tag_repository_t *-- tag_t : tags_by_name owns
     task_t ..> tag_t : tags[] borrows
 ```
 
@@ -55,7 +55,7 @@ Each table is a `GHashTable`. Inner sets are `GHashTable`s used as sets
 looking a name up returns the canonical copy.
 
 `task_t.tags` is a `GPtrArray` of those same interned pointers, in the order the tags were added. It owns
-nothing. `task_storage` keeps it in step with `tasks_by_tag`: a tag is appended only when
+nothing. `task_repository` keeps it in step with `tasks_by_tag`: a tag is appended only when
 `g_hash_table_add` reports that the task id was new in the tag's set, so the array never holds a repeat.
 
 ## How a tag is identified

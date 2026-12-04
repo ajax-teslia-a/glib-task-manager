@@ -72,13 +72,13 @@ Without `libcmocka-dev` the tests are skipped with a warning (or pass `-DBUILD_T
 
 - [docs/architecture.md](docs/architecture.md): layers, responsibilities, error policy, ownership
 - [docs/containers.md](docs/containers.md): why each GLib container was chosen
-- [docs/task_storage_diagram.md](docs/task_storage_diagram.md): `task_storage_t` structure and table keys
+- [docs/task_repository_diagram.md](docs/task_repository_diagram.md): `task_repository_t` structure and table keys
 
 ## Code style
 
 4 spaces, 140 columns, Mozilla braces, left pointer alignment (see `.clang-format`).
-Module-prefixed functions (`TaskStorage_Add`, `TM_HandleAddCmd`), `_t` types, `-Wall -Wextra` flags.
-Types are opaque (`task_t`, `task_storage_t`, `tag_storage_t`, `cli_t`): the struct lives in the `.c` file and
+Module-prefixed functions (`TaskRepository_Add`, `TM_AddTask`), `_t` types, `-Wall -Wextra` flags.
+Types are opaque (`task_t`, `task_repository_t`, `tag_repository_t`, `cli_t`): the struct lives in the `.c` file and
 modules talk through functions and task ids. A public function checks its own arguments; a `static` function
 trusts its caller.
 Editor setup is in `.zed/` (clangd + format on save) and `.clangd` (clang-tidy checks).

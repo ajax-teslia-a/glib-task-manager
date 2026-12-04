@@ -2,14 +2,6 @@
 
 gboolean string_is_valid(const gchar *str) { return (str != NULL && *str != '\0'); }
 
-/**
-*************************************************************************************************
-* @brief Format timestamp value to GDateTime string
-* @param Timestamp in microseconds
-* @retval Transfer full gchar string in "h:m:s:ms:us" format.
-          Handle like: g_autofree gchar *str = format_timestamp(ts);
-*************************************************************************************************
-**/
 gchar *format_timestamp(gint64 ts_us)
 {
     const gchar *sign = (ts_us < 0) ? "-" : "";

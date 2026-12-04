@@ -37,26 +37,37 @@ static gchar *parse_title(guint argc, gchar **argv, guint *out_end_idx, GError *
 
     // check if starts with " to handle multiword titles
     g_autoptr(GString) title = g_string_new(argv[0]);
-    guint title_end_idx = 1;
+    *out_end_idx = 1;
     if (argv[0][0] != '"') {
-        *out_end_idx = title_end_idx;
         return g_string_free(g_steal_pointer(&title), FALSE);
     }
 
-    for (; title_end_idx < argc; title_end_idx++) {
+    if (title->str[title->len - 1] == '"') {
+        if (title->len > 2) {
+            // title is a single surrounded word
+            g_string_truncate(title, title->len - 1);  // remove trailing quote
+            g_string_erase(title, 0, 1);               // remove leading quote
+            return g_string_free(g_steal_pointer(&title), FALSE);
+        } else {
+            g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Title must not be empty and be correctly enclosed by \" characters");
+            return NULL;
+        }
+    }
+
+    for (; *out_end_idx < argc; (*out_end_idx)++) {
         g_string_append(title, " ");
-        g_string_append(title, argv[title_end_idx]);
-        if (argv[title_end_idx][strlen(argv[title_end_idx]) - 1] == '"') {
+        g_string_append(title, argv[*out_end_idx]);
+        if (argv[*out_end_idx][strlen(argv[*out_end_idx]) - 1] == '"') {
             break;
         }
     }
 
-    if (title->str[title->len - 1] != '"') {
-        g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Multiword title should be enclosed by \" character");
+    if (*out_end_idx == argc || title->str[title->len - 1] != '"') {
+        g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Multiword title should be enclosed by \" characters");
         return NULL;
     }
 
-    *out_end_idx = title_end_idx + 1;
+    (*out_end_idx)++;
     g_string_truncate(title, title->len - 1);  // remove trailing quote
     g_string_erase(title, 0, 1);               // remove leading quote
 
@@ -106,13 +117,13 @@ static gboolean cmd_add(cli_t *cli, guint argc, gchar **argv, GError **error)
         }
     }
 
-    return TM_HandleAddCmd(cli->tm, (gint)priority, title, tags, error);
+    return TM_AddTask(cli->tm, (gint)priority, title, tags, error);
 }
 
 static gboolean cmd_del(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
     guint id;
-    return parse_uint(argv[1], &id, error) && TM_HandleDelCmd(cli->tm, id, error);
+    return parse_uint(argv[1], &id, error) && TM_DeleteTask(cli->tm, id, error);
 }
 
 static gboolean cmd_tag(cli_t *cli, guint argc, gchar **argv, GError **error)
@@ -128,7 +139,7 @@ static gboolean cmd_tag(cli_t *cli, guint argc, gchar **argv, GError **error)
     }
 
     memmove(argv[2], argv[2] + 1, strlen(argv[2]));
-    return TM_HandleTagCmd(cli->tm, id, argv[2], error);
+    return TM_TagTask(cli->tm, id, argv[2], error);
 }
 
 static gboolean cmd_untag(cli_t *cli, guint argc, gchar **argv, GError **error)
@@ -144,7 +155,27 @@ static gboolean cmd_untag(cli_t *cli, guint argc, gchar **argv, GError **error)
     }
 
     memmove(argv[2], argv[2] + 1, strlen(argv[2]));
-    return TM_HandleUntagCmd(cli->tm, id, argv[2], error);
+    return TM_UntagTask(cli->tm, id, argv[2], error);
+}
+
+static void list_tasks(const task_manager_t *tm, GPtrArray *task_ids, GString *out)
+{
+    for (guint i = 0; i < task_ids->len; i++) {
+        guint task_id = GPOINTER_TO_UINT(g_ptr_array_index(task_ids, i));
+        g_autofree gchar *created_at_str = format_timestamp(*TM_TaskGetCreatedAt(tm, task_id));
+        g_string_append_printf(out, "   %u. (%u) - \"%s\", priority=(%d), created at=(%s)", i + 1, task_id, TM_TaskGetTitle(tm, task_id),
+            *TM_TaskGetPriority(tm, task_id), created_at_str);
+
+        const GPtrArray *task_tags = TM_TaskGetTags(tm, task_id);
+        if (task_tags->len > 0) {
+            g_string_append_printf(out, ", tags: ");
+            for (guint j = 0; j < task_tags->len; j++) {
+                g_string_append_printf(out, "%c%s ", TAG_START_TOKEN, (gchar *)g_ptr_array_index(task_tags, j));
+            }
+        }
+
+        g_string_append_printf(out, "\n");
+    }
 }
 
 static gboolean cmd_find(cli_t *cli, guint argc, gchar **argv, GError **error)
@@ -155,11 +186,18 @@ static gboolean cmd_find(cli_t *cli, guint argc, gchar **argv, GError **error)
     }
 
     memmove(argv[1], argv[1] + 1, strlen(argv[1]));
-    g_autoptr(GString) out = TM_HandleFindCmd(cli->tm, argv[1], error);
-    if (!out) {
-        return FALSE;
+    const gchar *tag_name = argv[1];
+    g_autoptr(GPtrArray) task_ids = TM_FindByTag(cli->tm, tag_name, error);
+    if (!task_ids || task_ids->len == 0) {
+        g_print("Not found any references to tag: %c%s\n", TAG_START_TOKEN, tag_name);
+        return TRUE;
     }
-    g_print("%s", out->str);
+
+    // use GString for output integrity
+    g_autoptr(GString) find_out = g_string_new(NULL);
+    g_string_append_printf(find_out, "Task list for tag (%c%s):\n", TAG_START_TOKEN, tag_name);
+    list_tasks(cli->tm, task_ids, find_out);
+    g_print("%s", find_out->str);
     return TRUE;
 }
 
@@ -170,23 +208,28 @@ static gboolean cmd_top(cli_t *cli, guint argc, gchar **argv, GError **error)
         return FALSE;
     }
 
-    g_autoptr(GString) out = TM_HandleTopCmd(cli->tm, n, error);
-    if (!out) {
-        return FALSE;
+    g_autoptr(GPtrArray) task_ids = TM_GetTopByPriority(cli->tm, n, error);
+    if (!task_ids || task_ids->len == 0) {
+        g_print("Task list is empty\n");
+        return TRUE;
     }
-    g_print("%s", out->str);
+
+    // use GString for output integrity
+    g_autoptr(GString) top_out = g_string_new("Top task list:\n");
+    list_tasks(cli->tm, task_ids, top_out);
+    g_print("%s", top_out->str);
     return TRUE;
 }
 
 static gboolean cmd_enqueue(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
     guint id;
-    return parse_uint(argv[1], &id, error) && TM_HandleEnqueueCmd(cli->tm, id, error);
+    return parse_uint(argv[1], &id, error) && TM_EnqueueTask(cli->tm, id, error);
 }
 
 static gboolean cmd_run(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    g_autoptr(GString) out = TM_HandleRunCmd(cli->tm, error);
+    g_autoptr(GString) out = TM_RunTask(cli->tm, error);
     if (!out) {
         return FALSE;
     }
@@ -215,7 +258,7 @@ static gboolean cmd_history(cli_t *cli, guint argc, gchar **argv, GError **error
 static gboolean cmd_stats(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
     tm_stats_t st;
-    if (!TM_HandleStatsCmd(cli->tm, &st, error)) {
+    if (!TM_GetStats(cli->tm, &st, error)) {
         return FALSE;
     }
     g_print("STATS: tasks (%u), unique tags (%u), queued (%u)\n", st.task_n, st.unique_tags_n, st.queue_size);
@@ -279,10 +322,11 @@ static gboolean cli_dispatch_cmd(cli_t *cli, guint argc, gchar **argv, GError **
 
 static gboolean cli_history_record_cmd(cli_t *cli, const gchar *cmd)
 {
-    if (cli->hist_size != 0) {
-        g_return_val_if_fail(cli->history != NULL, FALSE);
+    if (cli->hist_size == 0) {
+        return TRUE;
     }
 
+    g_return_val_if_fail(cli->history != NULL, FALSE);
     if (cli->history->length == cli->hist_size) {
         gchar *first_cmd = g_queue_pop_head(cli->history);
         if (first_cmd != NULL) {
