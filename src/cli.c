@@ -12,6 +12,7 @@ struct _cli_t
 {
     task_manager_t *tm;
     GQueue *history;
+    GRegex *regex;
     GIOChannel *in;
     guint hist_size;
     gboolean running;
@@ -162,19 +163,19 @@ static void list_tasks(const task_manager_t *tm, GPtrArray *task_ids, GString *o
 {
     for (guint i = 0; i < task_ids->len; i++) {
         guint task_id = GPOINTER_TO_UINT(g_ptr_array_index(task_ids, i));
-        g_autofree gchar *created_at_str = format_timestamp(*TM_TaskGetCreatedAt(tm, task_id));
+        g_autofree gchar *created_at_str = format_timestamp(TM_TaskGetCreatedAt(tm, task_id));
         g_string_append_printf(out, "   %u. (%u) - \"%s\", priority=(%d), created at=(%s)", i + 1, task_id, TM_TaskGetTitle(tm, task_id),
-            *TM_TaskGetPriority(tm, task_id), created_at_str);
+            TM_TaskGetPriority(tm, task_id), created_at_str);
 
         const GPtrArray *task_tags = TM_TaskGetTags(tm, task_id);
         if (task_tags->len > 0) {
-            g_string_append_printf(out, ", tags: ");
+            g_string_append(out, ", tags: ");
             for (guint j = 0; j < task_tags->len; j++) {
                 g_string_append_printf(out, "%c%s ", TAG_START_TOKEN, (gchar *)g_ptr_array_index(task_tags, j));
             }
         }
 
-        g_string_append_printf(out, "\n");
+        g_string_append(out, "\n");
     }
 }
 
@@ -399,7 +400,7 @@ static gboolean cli_handle_cmd(cli_t *cli)
         return FALSE;
     }
 
-    g_auto(GStrv) argv = g_regex_split_simple("\\s+", line, 0, 0);
+    g_auto(GStrv) argv = g_regex_split(cli->regex, line, 0);
     if (!argv) {
         g_printerr("Failed to parse arguments: %s\n", err->message);
         return FALSE;
@@ -458,6 +459,7 @@ cli_t *CLI_Create(task_manager_t *tm, guint hist_size, GError **error)
     if (cli->hist_size > 0) {
         cli->history = g_queue_new();
     }
+    cli->regex = g_regex_new("\\s+", G_REGEX_OPTIMIZE, 0, error);
     cli->in = g_io_channel_unix_new(STDIN_FILENO);
     cli->running = FALSE;
     return cli;
@@ -471,6 +473,10 @@ void CLI_Delete(cli_t *cli)
 
     if (cli->hist_size > 0 && cli->history != NULL) {
         g_queue_free_full(cli->history, g_free);
+    }
+
+    if (cli->regex != NULL) {
+        g_regex_unref(cli->regex);
     }
 
     if (cli->in != NULL) {

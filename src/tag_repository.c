@@ -1,4 +1,4 @@
-#include "tag.h"
+#include "tag_repository.h"
 #include "util.h"
 
 struct _tag_repository_t
@@ -43,8 +43,8 @@ static gboolean tag_delete(tag_repository_t *tag_repo, const gchar *name) { retu
 
 const tag_t *Tag_AddToTask(tag_repository_t *tag_repo, guint task_id, const gchar *tag_name)
 {
-    g_return_val_if_fail(tag_index_is_valid(tag_repo), NULL);
-    g_return_val_if_fail(string_is_valid(tag_name), NULL);
+    g_assert_nonnull(tag_repo);
+    g_assert_nonnull(tag_name);
 
     tag_t *tag = tag_get_or_create(tag_repo, tag_name);
 
@@ -58,14 +58,14 @@ const tag_t *Tag_AddToTask(tag_repository_t *tag_repo, guint task_id, const gcha
     return g_hash_table_add(task_set, task_id_ptr) ? tag : NULL;
 }
 
-gpointer Tag_RemoveFromTask(tag_repository_t *tag_repo, guint task_id, const gchar *tag_name)
+guintptr Tag_RemoveFromTask(tag_repository_t *tag_repo, guint task_id, const gchar *tag_name)
 {
-    g_return_val_if_fail(tag_index_is_valid(tag_repo), NULL);
-    g_return_val_if_fail(string_is_valid(tag_name), NULL);
+    g_assert_nonnull(tag_repo);
+    g_assert_nonnull(tag_name);
 
     tag_t *tag = tag_get(tag_repo, tag_name);
     if (!tag) {
-        return NULL;  // nothing to remove
+        return (guintptr)NULL;  // nothing to remove
     }
 
     GHashTable *task_set = g_hash_table_lookup(tag_repo->tasks_by_tag, tag);
@@ -77,13 +77,13 @@ gpointer Tag_RemoveFromTask(tag_repository_t *tag_repo, guint task_id, const gch
         }
     }
 
-    return (gpointer)tag;
+    return (guintptr)tag;
 }
 
 GPtrArray *Tag_GetAllTasks(tag_repository_t *tag_repo, const gchar *tag_name)
 {
-    g_return_val_if_fail(tag_index_is_valid(tag_repo), NULL);
-    g_return_val_if_fail(string_is_valid(tag_name), NULL);
+    g_assert_nonnull(tag_repo);
+    g_assert_nonnull(tag_name);
 
     const tag_t *tag = g_hash_table_lookup(tag_repo->tags_by_name, tag_name);
     if (!tag) {
@@ -100,7 +100,7 @@ GPtrArray *Tag_GetAllTasks(tag_repository_t *tag_repo, const gchar *tag_name)
 
 guint Tag_GetCount(const tag_repository_t *tag_repo)
 {
-    g_return_val_if_fail(tag_index_is_valid(tag_repo), 0);
+    g_assert_nonnull(tag_repo);
     return g_hash_table_size(tag_repo->tags_by_name);
 }
 
@@ -117,8 +117,8 @@ void Tag_DeleteRepository(tag_repository_t *ts)
 {
     g_return_if_fail(tag_index_is_valid(ts));
 
-    g_hash_table_destroy(ts->tags_by_name);
     g_hash_table_destroy(ts->tasks_by_tag);
+    g_hash_table_destroy(ts->tags_by_name);
 
     g_free(ts);
 }

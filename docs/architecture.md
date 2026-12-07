@@ -9,18 +9,18 @@ flowchart TD
     main["main.c"] --> cli["cli<br/>cli_t"]
     cli --> tm["manager<br/>task_manager_t"]
     tm --> db["task_repository<br/>task_repository_t"]
-    db --> tag["tag<br/>tag_repository_t"]
+    db --> tag_repository["tag<br/>tag_repository_t"]
     db --> task["task<br/>task_t"]
 ```
 
-`tag` and `task` do not know about each others internals and logic. `task_repository` is the only module that connects them.
+`tag_repository` and `task` do not know about each others internals and logic. `task_repository` is the only module that connects them.
 
 | Module            | Responsibility                                                                                                                                               |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `cli`             | Read a line, check it, split it into words, find the command in a table, turn words into typed arguments, print results and errors, keep the command history |
 | `manager`         | Meaning of a command: validate priority, title and tag names, run queue, build the output text (`GString`). Returns text, never prints                       |
 | `task_repository` | Tasks ordered by priority with an id index. Every query takes a task id. Keeps `task_t.tags` in step with the tag index                                      |
-| `tag`             | Tag interning (a tag is its interned name string) and the index from a tag to the ids of its tasks                                                           |
+| `tag_repository`  | Tag interning (a tag is its interned name string) and the index from a tag to the ids of its tasks                                                           |
 | `task`            | The `task_t` record: create, free, validity, accessors                                                                                                       |
 | `util`            | Small shared helpers (`string_is_valid`, `format_timestamp`, `parse_uint`)                                                                                   |
 

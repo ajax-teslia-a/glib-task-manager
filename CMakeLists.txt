@@ -30,7 +30,7 @@ pkg_check_modules(GLIB REQUIRED IMPORTED_TARGET glib-2.0 gio-2.0)
 # Targets
 add_library(task_manager STATIC src/cli.c
                                 src/task_manager.c
-                                src/tag.c
+                                src/tag_repository.c
                                 src/task.c
                                 src/task_repository.c
                                 src/util.c)

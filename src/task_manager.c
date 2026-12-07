@@ -42,13 +42,9 @@ gboolean TM_AddTask(task_manager_t *tm, gint priority, const gchar *title, GPtrA
         }
     }
 
-    guint task_id = 0;
-    if (!TaskRepository_Add(tm->task_repository, priority, title, &task_id)) {
-        if (task_id == G_MAXUINT) {
-            g_set_error_literal(error, TM_ERROR, TM_ERROR_INTERNAL, "ID pool exhausted. New task cannot be created");
-        } else {
-            g_set_error_literal(error, TM_ERROR, TM_ERROR_INTERNAL, "Failed to create task due to internal error");
-        }
+    guint task_id = TaskRepository_Add(tm->task_repository, priority, title);
+    if (task_id == 0) {
+        g_set_error_literal(error, TM_ERROR, TM_ERROR_INTERNAL, "ID pool exhausted. New task cannot be created");
         return FALSE;
     }
 
@@ -74,7 +70,7 @@ gboolean TM_DeleteTask(task_manager_t *tm, guint id, GError **error)
     }
 
     if (!TaskRepository_Remove(tm->task_repository, id)) {
-        g_set_error(error, TM_ERROR, TM_ERROR_NOT_FOUND, "Task with id=(%u) not found or internal error occurred", id);
+        g_set_error(error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) not found or internal error occurred", id);
         return FALSE;
     }
 
@@ -95,12 +91,12 @@ gboolean TM_TagTask(task_manager_t *tm, guint id, const gchar *tag_name, GError 
     }
 
     if (!TaskRepository_TaskExists(tm->task_repository, id)) {
-        g_set_error(error, TM_ERROR, TM_ERROR_NOT_FOUND, "Task with id=(%u) not found", id);
+        g_set_error(error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) not found", id);
         return FALSE;
     }
 
     if (!TaskRepository_AddTag(tm->task_repository, id, tag_name)) {
-        g_set_error(error, TM_ERROR, TM_ERROR_NOT_FOUND, "Found duplicate tag: \"%c%s\"", TAG_START_TOKEN, tag_name);
+        g_set_error(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Found duplicate tag: \"%c%s\"", TAG_START_TOKEN, tag_name);
         return FALSE;
     }
 
@@ -120,12 +116,13 @@ gboolean TM_UntagTask(task_manager_t *tm, guint id, const gchar *tag_name, GErro
     }
 
     if (!TaskRepository_TaskExists(tm->task_repository, id)) {
-        g_set_error(error, TM_ERROR, TM_ERROR_NOT_FOUND, "Task with id=(%u) not found", id);
+        g_set_error(error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) not found", id);
         return FALSE;
     }
 
     if (!TaskRepository_RemoveTag(tm->task_repository, id, tag_name)) {
-        g_set_error(error, TM_ERROR, TM_ERROR_NOT_FOUND, "Task with id=(%u) has no tag \"%c%s\" attached", id, TAG_START_TOKEN, tag_name);
+        g_set_error(
+            error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) has no tag \"%c%s\" attached", id, TAG_START_TOKEN, tag_name);
         return FALSE;
     }
 
@@ -165,7 +162,7 @@ gboolean TM_EnqueueTask(task_manager_t *tm, guint id, GError **error)
     }
 
     if (!TaskRepository_TaskExists(tm->task_repository, id)) {
-        g_set_error(error, TM_ERROR, TM_ERROR_NOT_FOUND, "Task with id=(%u) not found", id);
+        g_set_error(error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) not found", id);
         return FALSE;
     }
 
@@ -192,13 +189,13 @@ GString *TM_RunTask(task_manager_t *tm, GError **error)
         if (TaskRepository_TaskExists(tm->task_repository, id_to_run)) {
             g_string_append_printf(run_out, "Run task (%u) - \"%s\", with priority=(%d)\n", id_to_run,
                 TaskRepository_TaskGetTitle(tm->task_repository, id_to_run),
-                *TaskRepository_TaskGetPriority(tm->task_repository, id_to_run));
+                TaskRepository_TaskGetPriority(tm->task_repository, id_to_run));
             TaskRepository_Remove(tm->task_repository, id_to_run);
         }
     }
 
     if (run_out->len == 0) {
-        g_string_append_printf(run_out, "Run queue is empty\n");
+        g_string_append(run_out, "Run queue is empty\n");
     }
 
     return run_out;
@@ -227,9 +224,10 @@ const gchar *TM_TaskGetTitle(const task_manager_t *tm, guint id)
     return (tm_is_valid(tm)) ? TaskRepository_TaskGetTitle(tm->task_repository, id) : NULL;
 }
 
-const gint *TM_TaskGetPriority(const task_manager_t *tm, guint id)
+gint TM_TaskGetPriority(const task_manager_t *tm, guint id)
 {
-    return (tm_is_valid(tm)) ? TaskRepository_TaskGetPriority(tm->task_repository, id) : NULL;
+    g_return_val_if_fail(tm_is_valid(tm), 0);
+    return TaskRepository_TaskGetPriority(tm->task_repository, id);
 }
 
 const GPtrArray *TM_TaskGetTags(const task_manager_t *tm, guint id)
@@ -237,9 +235,9 @@ const GPtrArray *TM_TaskGetTags(const task_manager_t *tm, guint id)
     return (tm_is_valid(tm)) ? TaskRepository_TaskGetTags(tm->task_repository, id) : NULL;
 }
 
-const gint64 *TM_TaskGetCreatedAt(const task_manager_t *tm, guint id)
+gint64 TM_TaskGetCreatedAt(const task_manager_t *tm, guint id)
 {
-    return tm_is_valid(tm) ? TaskRepository_TaskGetCreatedAt(tm->task_repository, id) : NULL;
+    return (tm_is_valid(tm)) ? TaskRepository_TaskGetCreatedAt(tm->task_repository, id) : 0;
 }
 
 task_manager_t *TM_Create(gint min_task_priority, gint max_task_priority, GError **error)
