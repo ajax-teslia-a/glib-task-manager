@@ -10,7 +10,7 @@ struct _task_t
     gint64 created_at;  // g_get_monotonic_time()
 };
 
-task_t *Task_New(guint id, gint priority, const gchar *title)
+task_t *TASK_New(guint id, gint priority, const gchar *title)
 {
     task_t *t = g_new0(task_t, 1);
     t->id = id;
@@ -21,7 +21,7 @@ task_t *Task_New(guint id, gint priority, const gchar *title)
     return t;
 }
 
-void Task_Free(gpointer data)
+void TASK_Free(gpointer data)
 {
     task_t *t = (task_t *)data;
     if (!t) {
@@ -33,39 +33,37 @@ void Task_Free(gpointer data)
     g_free(t);
 }
 
-gboolean Task_IsValid(const task_t *task) { return (task != NULL && task->title != NULL && task->tags != NULL); }
-
-guint Task_GetID(const task_t *task)
+guint TASK_GetID(const task_t *task)
 {
     g_assert_nonnull(task);
     return task->id;
 }
 
-const gchar *Task_GetTitle(const task_t *task)
+const gchar *TASK_GetTitle(const task_t *task)
 {
     g_assert_nonnull(task);
     return task->title;
 }
 
-gint Task_GetPriority(const task_t *task)
+gint TASK_GetPriority(const task_t *task)
 {
     g_assert_nonnull(task);
     return task->priority;
 }
 
-GPtrArray *Task_GetTags(const task_t *task)
+GPtrArray *TASK_GetTags(const task_t *task)
 {
     g_assert_nonnull(task);
     return task->tags;
 }
 
-gint64 Task_GetCreatedAt(const task_t *task)
+gint64 TASK_GetCreatedAt(const task_t *task)
 {
     g_assert_nonnull(task);
     return task->created_at;
 }
 
-void Task_AddTag(const task_t *task, gpointer tag)
+void TASK_AddTag(const task_t *task, gpointer tag)
 {
     g_assert_nonnull(task);
     g_assert_nonnull(tag);
@@ -73,7 +71,7 @@ void Task_AddTag(const task_t *task, gpointer tag)
     g_ptr_array_add(task->tags, tag);
 }
 
-gboolean Task_RemoveTag(const task_t *task, gpointer tag)
+gboolean TASK_RemoveTag(const task_t *task, gpointer tag)
 {
     g_assert_nonnull(task);
     g_assert_nonnull(tag);
@@ -81,7 +79,7 @@ gboolean Task_RemoveTag(const task_t *task, gpointer tag)
     return g_ptr_array_remove_fast(task->tags, tag);  // disrupts tag order (ok in our case)
 }
 
-gint Task_Compare(gconstpointer a, gconstpointer b, gpointer user_data)
+gint TASK_Compare(gconstpointer a, gconstpointer b, gpointer user_data)
 {
     g_assert_nonnull(a);
     g_assert_nonnull(b);

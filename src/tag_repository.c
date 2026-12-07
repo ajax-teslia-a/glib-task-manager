@@ -8,13 +8,6 @@ struct _tag_repository_t
     GHashTable *tasks_by_tag;  // tag_t* -> set of task ids; owns the set
 };
 
-static gboolean tag_index_is_valid(const tag_repository_t *tag_repo)
-{
-    return (tag_repo != NULL && tag_repo->tags_by_name && tag_repo->tasks_by_tag != NULL);
-}
-
-static gboolean tag_is_valid(const tag_t *tag) { return (tag != NULL && string_is_valid(tag) == TRUE); }
-
 static tag_t *tag_new(const gchar *name) { return g_strdup(name); }
 
 static void tag_free(gpointer data)
@@ -41,7 +34,7 @@ static tag_t *tag_get_or_create(tag_repository_t *tag_repo, const gchar *name)
 
 static gboolean tag_delete(tag_repository_t *tag_repo, const gchar *name) { return g_hash_table_remove(tag_repo->tags_by_name, name); }
 
-const tag_t *Tag_AddToTask(tag_repository_t *tag_repo, guint task_id, const gchar *tag_name)
+const tag_t *TAG_AddToTask(tag_repository_t *tag_repo, guint task_id, const gchar *tag_name)
 {
     g_assert_nonnull(tag_repo);
     g_assert_nonnull(tag_name);
@@ -58,7 +51,7 @@ const tag_t *Tag_AddToTask(tag_repository_t *tag_repo, guint task_id, const gcha
     return g_hash_table_add(task_set, task_id_ptr) ? tag : NULL;
 }
 
-guintptr Tag_RemoveFromTask(tag_repository_t *tag_repo, guint task_id, const gchar *tag_name)
+guintptr TAG_RemoveFromTask(tag_repository_t *tag_repo, guint task_id, const gchar *tag_name)
 {
     g_assert_nonnull(tag_repo);
     g_assert_nonnull(tag_name);
@@ -80,7 +73,7 @@ guintptr Tag_RemoveFromTask(tag_repository_t *tag_repo, guint task_id, const gch
     return (guintptr)tag;
 }
 
-GPtrArray *Tag_GetAllTasks(tag_repository_t *tag_repo, const gchar *tag_name)
+GPtrArray *TAG_GetAllTasks(tag_repository_t *tag_repo, const gchar *tag_name)
 {
     g_assert_nonnull(tag_repo);
     g_assert_nonnull(tag_name);
@@ -98,13 +91,13 @@ GPtrArray *Tag_GetAllTasks(tag_repository_t *tag_repo, const gchar *tag_name)
     return g_hash_table_get_values_as_ptr_array(task_set);
 }
 
-guint Tag_GetCount(const tag_repository_t *tag_repo)
+guint TAG_GetCount(const tag_repository_t *tag_repo)
 {
     g_assert_nonnull(tag_repo);
     return g_hash_table_size(tag_repo->tags_by_name);
 }
 
-tag_repository_t *Tag_CreateRepository(void)
+tag_repository_t *TAGR_Create(void)
 {
     tag_repository_t *tag_repo = g_new0(tag_repository_t, 1);
 
@@ -113,12 +106,14 @@ tag_repository_t *Tag_CreateRepository(void)
     return tag_repo;
 }
 
-void Tag_DeleteRepository(tag_repository_t *ts)
+void TAGR_Delete(tag_repository_t *tag_repo)
 {
-    g_return_if_fail(tag_index_is_valid(ts));
+    g_assert_nonnull(tag_repo);
+    g_assert_nonnull(tag_repo->tags_by_name);
+    g_assert_nonnull(tag_repo->tasks_by_tag);
 
-    g_hash_table_destroy(ts->tasks_by_tag);
-    g_hash_table_destroy(ts->tags_by_name);
+    g_hash_table_destroy(tag_repo->tasks_by_tag);
+    g_hash_table_destroy(tag_repo->tags_by_name);
 
-    g_free(ts);
+    g_free(tag_repo);
 }

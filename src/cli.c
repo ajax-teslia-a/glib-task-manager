@@ -209,7 +209,7 @@ static gboolean cmd_top(cli_t *cli, guint argc, gchar **argv, GError **error)
         return FALSE;
     }
 
-    g_autoptr(GPtrArray) task_ids = TM_GetTopByPriority(cli->tm, n, error);
+    g_autoptr(GPtrArray) task_ids = TM_GetTopByPriority(cli->tm, n);
     if (!task_ids || task_ids->len == 0) {
         g_print("Task list is empty\n");
         return TRUE;
@@ -230,7 +230,7 @@ static gboolean cmd_enqueue(cli_t *cli, guint argc, gchar **argv, GError **error
 
 static gboolean cmd_run(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    g_autoptr(GString) out = TM_RunTask(cli->tm, error);
+    g_autoptr(GString) out = TM_RunTask(cli->tm);
     if (!out) {
         return FALSE;
     }
@@ -259,7 +259,7 @@ static gboolean cmd_history(cli_t *cli, guint argc, gchar **argv, GError **error
 static gboolean cmd_stats(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
     tm_stats_t st;
-    if (!TM_GetStats(cli->tm, &st, error)) {
+    if (!TM_GetStats(cli->tm, &st)) {
         return FALSE;
     }
     g_print("STATS: tasks (%u), unique tags (%u), queued (%u)\n", st.task_n, st.unique_tags_n, st.queue_size);
@@ -327,7 +327,7 @@ static gboolean cli_history_record_cmd(cli_t *cli, const gchar *cmd)
         return TRUE;
     }
 
-    g_return_val_if_fail(cli->history != NULL, FALSE);
+    g_assert_nonnull(cli->history);
     if (cli->history->length == cli->hist_size) {
         gchar *first_cmd = g_queue_pop_head(cli->history);
         if (first_cmd != NULL) {
@@ -402,7 +402,7 @@ static gboolean cli_handle_cmd(cli_t *cli)
 
     g_auto(GStrv) argv = g_regex_split(cli->regex, line, 0);
     if (!argv) {
-        g_printerr("Failed to parse arguments: %s\n", err->message);
+        g_printerr("Failed to parse arguments from input\n");
         return FALSE;
     }
     guint argc = g_strv_length(argv);
@@ -410,10 +410,10 @@ static gboolean cli_handle_cmd(cli_t *cli)
     gboolean ret = cli_dispatch_cmd(cli, argc, argv, &err);
     cli_history_record_cmd(cli, line);  // save user input to command history if enabled
     if (!ret) {
-        if (err->domain != CLI_ERROR) {
+        if (err && err->domain != CLI_ERROR) {
             g_printerr("Failed: %s\n", err->message);
         } else {
-            g_printerr("%s\n", err->message);
+            g_printerr("%s\n", err ? err->message : "");
         }
         return FALSE;
     }
@@ -421,12 +421,33 @@ static gboolean cli_handle_cmd(cli_t *cli)
     return TRUE;
 }
 
+cli_t *CLI_Create(task_manager_t *tm, guint hist_size, GError **error)
+{
+    g_assert_nonnull(tm != NULL);
+
+    cli_t *cli = g_new0(cli_t, 1);
+    cli->tm = tm;
+    cli->hist_size = hist_size;
+    if (cli->hist_size > 0) {
+        cli->history = g_queue_new();
+    }
+
+    GError *err = NULL;
+    cli->regex = g_regex_new("\\s+", G_REGEX_OPTIMIZE, 0, &err);
+    if (!cli->regex) {
+        g_printerr("Failed to create regex: %s\n", err ? err->message : "");
+    }
+    g_assert_nonnull(cli->regex);
+
+    cli->in = g_io_channel_unix_new(STDIN_FILENO);
+    cli->running = FALSE;
+    return cli;
+}
+
 gboolean CLI_Start(cli_t *cli, GError **error)
 {
-    if (!cli || !cli->tm) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "cli_t and tm instances must not be NULL");
-        return FALSE;
-    }
+    g_assert_nonnull(cli);
+    g_assert_nonnull(cli->tm);
 
     if (cli->hist_size > 0 && cli->history == NULL) {
         g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "cli history must be configured properly");
@@ -446,30 +467,9 @@ gboolean CLI_Start(cli_t *cli, GError **error)
     return TRUE;
 }
 
-cli_t *CLI_Create(task_manager_t *tm, guint hist_size, GError **error)
-{
-    if (!tm) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "cli_t and tm instances must not be NULL");
-        return NULL;
-    }
-
-    cli_t *cli = g_new0(cli_t, 1);
-    cli->tm = tm;
-    cli->hist_size = hist_size;
-    if (cli->hist_size > 0) {
-        cli->history = g_queue_new();
-    }
-    cli->regex = g_regex_new("\\s+", G_REGEX_OPTIMIZE, 0, error);
-    cli->in = g_io_channel_unix_new(STDIN_FILENO);
-    cli->running = FALSE;
-    return cli;
-}
-
 void CLI_Delete(cli_t *cli)
 {
-    if (!cli) {
-        return;
-    }
+    g_assert_nonnull(cli);
 
     if (cli->hist_size > 0 && cli->history != NULL) {
         g_queue_free_full(cli->history, g_free);

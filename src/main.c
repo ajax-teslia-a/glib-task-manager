@@ -18,18 +18,18 @@ int main(void)
     g_autoptr(GError) err = NULL;
     g_autoptr(task_manager_t) tm = TM_Create(MIN_PRIORITY_VALUE_DEFAULT, MAX_PRIORITY_VALUE_DEFAULT, &err);
     if (!tm) {
-        g_printerr("TM_Create failed: %s\n", err->message);
+        g_printerr("TM_Create failed: %s\n", err ? err->message : "");
         return EXIT_FAILURE;
     }
 
     g_autoptr(cli_t) cli = CLI_Create(tm, CLI_CMD_HISTORY_SIZE_DEFAULT, &err);
     if (!cli) {
-        g_printerr("CLI_Init failed: %s\n", err->message);
+        g_printerr("CLI_Init failed: %s\n", err ? err->message : "");
         return EXIT_FAILURE;
     }
 
     if (!CLI_Start(cli, &err)) {  // loops until "quit" command or EOF
-        g_printerr("CLI_Start failed: %s\n", err->message);
+        g_printerr("CLI_Start failed: %s\n", err ? err->message : "");
     }
 
     return 0;

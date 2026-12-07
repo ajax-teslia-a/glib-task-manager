@@ -13,14 +13,9 @@ struct _task_manager_t
     gint max_task_priority;
 };
 
-static gboolean tm_is_valid(const task_manager_t *tm) { return (tm != NULL && tm->task_repository != NULL && tm->run_queue != NULL); }
-
 gboolean TM_AddTask(task_manager_t *tm, gint priority, const gchar *title, GPtrArray *tags, GError **error)
 {
-    if (!tm_is_valid(tm)) {
-        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Invalid task_manager_t instance");
-        return FALSE;
-    }
+    g_assert_nonnull(tm);
 
     if (priority < tm->min_task_priority || priority > tm->max_task_priority) {
         g_set_error(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Priority must be between %d and %d, got %d", tm->min_task_priority,
@@ -42,18 +37,18 @@ gboolean TM_AddTask(task_manager_t *tm, gint priority, const gchar *title, GPtrA
         }
     }
 
-    guint task_id = TaskRepository_Add(tm->task_repository, priority, title);
-    if (task_id == 0) {
+    guint task_id = TR_Add(tm->task_repository, priority, title);
+    if (task_id == INVALID_TASK_ID) {
         g_set_error_literal(error, TM_ERROR, TM_ERROR_INTERNAL, "ID pool exhausted. New task cannot be created");
         return FALSE;
     }
 
     if (tags) {
         for (guint i = 0; i < tags->len; i++) {
-            if (!TaskRepository_AddTag(tm->task_repository, task_id, g_ptr_array_index(tags, i))) {
+            if (!TR_AddTag(tm->task_repository, task_id, g_ptr_array_index(tags, i))) {
                 g_set_error(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Found duplicate tag (%c%s) or other internal error occurred",
                     TAG_START_TOKEN, (gchar *)g_ptr_array_index(tags, i));
-                TaskRepository_Remove(tm->task_repository, task_id);
+                TR_Remove(tm->task_repository, task_id);
                 return FALSE;
             }
         }
@@ -64,12 +59,9 @@ gboolean TM_AddTask(task_manager_t *tm, gint priority, const gchar *title, GPtrA
 
 gboolean TM_DeleteTask(task_manager_t *tm, guint id, GError **error)
 {
-    if (!tm_is_valid(tm)) {
-        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Invalid task_manager_t instance");
-        return FALSE;
-    }
+    g_assert_nonnull(tm);
 
-    if (!TaskRepository_Remove(tm->task_repository, id)) {
+    if (!TR_Remove(tm->task_repository, id)) {
         g_set_error(error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) not found or internal error occurred", id);
         return FALSE;
     }
@@ -80,22 +72,19 @@ gboolean TM_DeleteTask(task_manager_t *tm, guint id, GError **error)
 
 gboolean TM_TagTask(task_manager_t *tm, guint id, const gchar *tag_name, GError **error)
 {
-    if (!tm_is_valid(tm)) {
-        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Invalid task_manager_t instance");
-        return FALSE;
-    }
+    g_assert_nonnull(tm);
 
     if (!string_is_valid(tag_name)) {
         g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Tag name must not be empty");
         return FALSE;
     }
 
-    if (!TaskRepository_TaskExists(tm->task_repository, id)) {
+    if (!TR_TaskExists(tm->task_repository, id)) {
         g_set_error(error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) not found", id);
         return FALSE;
     }
 
-    if (!TaskRepository_AddTag(tm->task_repository, id, tag_name)) {
+    if (!TR_AddTag(tm->task_repository, id, tag_name)) {
         g_set_error(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Found duplicate tag: \"%c%s\"", TAG_START_TOKEN, tag_name);
         return FALSE;
     }
@@ -105,22 +94,19 @@ gboolean TM_TagTask(task_manager_t *tm, guint id, const gchar *tag_name, GError 
 
 gboolean TM_UntagTask(task_manager_t *tm, guint id, const gchar *tag_name, GError **error)
 {
-    if (!tm_is_valid(tm)) {
-        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Invalid task_manager_t instance");
-        return FALSE;
-    }
+    g_assert_nonnull(tm);
 
     if (!string_is_valid(tag_name)) {
         g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Tag name must not be empty");
         return FALSE;
     }
 
-    if (!TaskRepository_TaskExists(tm->task_repository, id)) {
+    if (!TR_TaskExists(tm->task_repository, id)) {
         g_set_error(error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) not found", id);
         return FALSE;
     }
 
-    if (!TaskRepository_RemoveTag(tm->task_repository, id, tag_name)) {
+    if (!TR_RemoveTag(tm->task_repository, id, tag_name)) {
         g_set_error(
             error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) has no tag \"%c%s\" attached", id, TAG_START_TOKEN, tag_name);
         return FALSE;
@@ -131,37 +117,27 @@ gboolean TM_UntagTask(task_manager_t *tm, guint id, const gchar *tag_name, GErro
 
 GPtrArray *TM_FindByTag(task_manager_t *tm, const gchar *tag_name, GError **error)
 {
-    if (!tm_is_valid(tm)) {
-        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Invalid task_manager_t instance");
-        return NULL;
-    }
+    g_assert_nonnull(tm);
 
     if (!string_is_valid(tag_name)) {
         g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Tag name must not be empty");
         return NULL;
     }
 
-    return TaskRepository_FindByTag(tm->task_repository, tag_name);
+    return TR_FindByTag(tm->task_repository, tag_name);
 }
 
-GPtrArray *TM_GetTopByPriority(task_manager_t *tm, guint n, GError **error)
+GPtrArray *TM_GetTopByPriority(task_manager_t *tm, guint n)
 {
-    if (!tm_is_valid(tm)) {
-        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Invalid task_manager_t instance");
-        return NULL;
-    }
-
-    return TaskRepository_GetTopByPriority(tm->task_repository, n);
+    g_assert_nonnull(tm);
+    return TR_GetTopByPriority(tm->task_repository, n);
 }
 
 gboolean TM_EnqueueTask(task_manager_t *tm, guint id, GError **error)
 {
-    if (!tm_is_valid(tm)) {
-        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Invalid task_manager_t instance");
-        return FALSE;
-    }
+    g_assert_nonnull(tm);
 
-    if (!TaskRepository_TaskExists(tm->task_repository, id)) {
+    if (!TR_TaskExists(tm->task_repository, id)) {
         g_set_error(error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) not found", id);
         return FALSE;
     }
@@ -176,21 +152,17 @@ gboolean TM_EnqueueTask(task_manager_t *tm, guint id, GError **error)
     return TRUE;
 }
 
-GString *TM_RunTask(task_manager_t *tm, GError **error)
+GString *TM_RunTask(task_manager_t *tm)
 {
-    if (!tm_is_valid(tm)) {
-        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Invalid task_manager_t instance");
-        return NULL;
-    }
+    g_assert_nonnull(tm);
 
     GString *run_out = g_string_new(NULL);
     if (!g_queue_is_empty(tm->run_queue)) {
         guint id_to_run = GPOINTER_TO_UINT(g_queue_pop_head(tm->run_queue));
-        if (TaskRepository_TaskExists(tm->task_repository, id_to_run)) {
+        if (TR_TaskExists(tm->task_repository, id_to_run)) {
             g_string_append_printf(run_out, "Run task (%u) - \"%s\", with priority=(%d)\n", id_to_run,
-                TaskRepository_TaskGetTitle(tm->task_repository, id_to_run),
-                TaskRepository_TaskGetPriority(tm->task_repository, id_to_run));
-            TaskRepository_Remove(tm->task_repository, id_to_run);
+                TR_TaskGetTitle(tm->task_repository, id_to_run), TR_TaskGetPriority(tm->task_repository, id_to_run));
+            TR_Remove(tm->task_repository, id_to_run);
         }
     }
 
@@ -201,43 +173,39 @@ GString *TM_RunTask(task_manager_t *tm, GError **error)
     return run_out;
 }
 
-gboolean TM_GetStats(task_manager_t *tm, tm_stats_t *out, GError **error)
+gboolean TM_GetStats(task_manager_t *tm, tm_stats_t *out)
 {
-    if (!tm_is_valid(tm)) {
-        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Invalid task_manager_t instance");
-        return FALSE;
-    }
+    g_assert_nonnull(tm);
+    g_assert_nonnull(out);
 
-    if (!out) {
-        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "tm_stats_t must not be NULL");
-        return FALSE;
-    }
-
-    out->task_n = TaskRepository_GetTaskCount(tm->task_repository);
-    out->unique_tags_n = TaskRepository_GetTagCount(tm->task_repository);
+    out->task_n = TR_GetTaskCount(tm->task_repository);
+    out->unique_tags_n = TR_GetTagCount(tm->task_repository);
     out->queue_size = tm->run_queue->length;
     return TRUE;
 }
 
 const gchar *TM_TaskGetTitle(const task_manager_t *tm, guint id)
 {
-    return (tm_is_valid(tm)) ? TaskRepository_TaskGetTitle(tm->task_repository, id) : NULL;
+    g_assert_nonnull(tm);
+    return TR_TaskGetTitle(tm->task_repository, id);
 }
 
 gint TM_TaskGetPriority(const task_manager_t *tm, guint id)
 {
-    g_return_val_if_fail(tm_is_valid(tm), 0);
-    return TaskRepository_TaskGetPriority(tm->task_repository, id);
+    g_assert_nonnull(tm);
+    return TR_TaskGetPriority(tm->task_repository, id);
 }
 
 const GPtrArray *TM_TaskGetTags(const task_manager_t *tm, guint id)
 {
-    return (tm_is_valid(tm)) ? TaskRepository_TaskGetTags(tm->task_repository, id) : NULL;
+    g_assert_nonnull(tm);
+    return TR_TaskGetTags(tm->task_repository, id);
 }
 
 gint64 TM_TaskGetCreatedAt(const task_manager_t *tm, guint id)
 {
-    return (tm_is_valid(tm)) ? TaskRepository_TaskGetCreatedAt(tm->task_repository, id) : 0;
+    g_assert_nonnull(tm);
+    return TR_TaskGetCreatedAt(tm->task_repository, id);
 }
 
 task_manager_t *TM_Create(gint min_task_priority, gint max_task_priority, GError **error)
@@ -248,7 +216,7 @@ task_manager_t *TM_Create(gint min_task_priority, gint max_task_priority, GError
     }
 
     task_manager_t *tm = g_new0(task_manager_t, 1);
-    tm->task_repository = TaskRepository_Create();
+    tm->task_repository = TR_Create();
     tm->run_queue = g_queue_new();
 
     tm->min_task_priority = min_task_priority;
@@ -258,9 +226,9 @@ task_manager_t *TM_Create(gint min_task_priority, gint max_task_priority, GError
 
 void TM_Delete(task_manager_t *tm)
 {
-    g_return_if_fail(tm_is_valid(tm));
+    g_assert_nonnull(tm);
 
-    TaskRepository_Delete(tm->task_repository);
+    TR_Delete(tm->task_repository);
     g_queue_free(tm->run_queue);
     g_free(tm);
 }

@@ -77,7 +77,7 @@ Without `libcmocka-dev` the tests are skipped with a warning (or pass `-DBUILD_T
 ## Code style
 
 4 spaces, 140 columns, Mozilla braces, left pointer alignment (see `.clang-format`).
-Module-prefixed functions (`TaskRepository_Add`, `TM_AddTask`), `_t` types, `-Wall -Wextra` flags.
+Module-prefixed functions (`TR_Add`, `TM_AddTask`), `_t` types, `-Wall -Wextra` flags.
 Types are opaque (`task_t`, `task_repository_t`, `tag_repository_t`, `cli_t`): the struct lives in the `.c` file and
 modules talk through functions and task ids. A public function checks its own arguments; a `static` function
 trusts its caller.

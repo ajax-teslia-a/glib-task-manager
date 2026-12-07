@@ -29,7 +29,7 @@ flowchart TD
 `task_manager_t`, `task_t`, `tag_repository_t`, `task_repository_t` and `cli_t` are opaque: the header only forward-declares the
 type, and the struct is defined in the `.c` file. Other modules use functions.
 
-- Tasks are addressed by id. `TaskRepository_FindByTag` and `TaskRepository_GetTopByPriority` return arrays of ids, and the
+- Tasks are addressed by id. `TR_FindByTag` and `TR_GetTopByPriority` return arrays of ids, and the
   manager reads title, priority, tags and creation time with the `TaskRepository_TaskGet*` accessors.
 - `tag_t` is a public `typedef` of `gchar` in `tag.h`: a tag is nothing more than its interned name.
   The tag repository itself stays opaque.
@@ -40,7 +40,7 @@ type, and the struct is defined in the `.c` file. Other modules use functions.
 
 `main` creates the manager and then the CLI (`TM_Create`, `CLI_Create`), runs `CLI_Start` until `quit` or
 end of input, and releases both with `g_autoptr`, in reverse order. `TM_Create` creates the task repository with
-`TaskRepository_Create`, which creates the tag repository with `Tag_CreateRepository`. Deletion goes the same way back.
+`TR_Create`, which creates the tag repository with `TAGR_Create`. Deletion goes the same way back.
 
 ## Errors
 
@@ -48,7 +48,7 @@ end of input, and releases both with `g_autoptr`, in reverse order. `TM_Create` 
 | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | --------------------- |
 | Bad user input (not a number, malformed or repeated tag in the command, missing `#`, unterminated quote, control characters)        | `GError`, domain `CLI_ERROR` | `cli`                 |
 | Input that is well formed but not acceptable (priority out of range, unknown id, empty title, tag already attached or not attached) | `GError`, domain `TM_ERROR`  | `manager`             |
-| Programmer error (`NULL` instance, corrupt state)                                                                                   | `g_return_*_if_fail`         | every public function |
+| Programmer error (`NULL` instance, corrupt state)                                                                                   | `g_assert_nonnull`           | every public function |
 
 A public function checks its own arguments. A `static` function trusts its caller and documents its
 preconditions instead of re-checking. The repository and tag layers return `FALSE` or `NULL` and let the
@@ -66,13 +66,13 @@ manager decide which error that is.
 | `cli_t.history`                         | the command strings                                                          |
 
 Pointers returned by the `TaskRepository_TaskGet*` accessors point into the task. They stay valid until that
-task is removed. The id arrays from `TaskRepository_FindByTag` and `TaskRepository_GetTopByPriority` hold plain values, so
-they cannot dangle: an id whose task was removed simply fails `TaskRepository_TaskExists`.
+task is removed. The id arrays from `TR_FindByTag` and `TR_GetTopByPriority` hold plain values, so
+they cannot dangle: an id whose task was removed simply fails `TR_TaskExists`.
 
 Lifetime rule for tags: a tag must be removed from `tasks_by_tag` before it is removed from `tags_by_name`,
-because that removal frees the name string. `task_t.tags` holds the same pointer, so `TaskRepository_RemoveTag`
+because that removal frees the name string. `task_t.tags` holds the same pointer, so `TR_RemoveTag`
 removes it from the array right after `Tag_RemoveFromTask` returns, using the returned token only to find
-the element. `TaskRepository_Remove` detaches every tag of the task before it frees the task.
+the element. `TR_Remove` detaches every tag of the task before it frees the task.
 See [task_repository_diagram.md](task_repository_diagram.md).
 
 ## Input handling

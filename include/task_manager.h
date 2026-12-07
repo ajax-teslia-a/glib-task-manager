@@ -28,10 +28,10 @@ gboolean TM_DeleteTask(task_manager_t *tm, guint id, GError **error);
 gboolean TM_TagTask(task_manager_t *tm, guint id, const gchar *tag_name, GError **error);
 gboolean TM_UntagTask(task_manager_t *tm, guint id, const gchar *tag_name, GError **error);
 GPtrArray *TM_FindByTag(task_manager_t *tm, const gchar *tag_name, GError **error) G_GNUC_WARN_UNUSED_RESULT;
-GPtrArray *TM_GetTopByPriority(task_manager_t *tm, guint n, GError **error) G_GNUC_WARN_UNUSED_RESULT;
+GPtrArray *TM_GetTopByPriority(task_manager_t *tm, guint n) G_GNUC_WARN_UNUSED_RESULT;
 gboolean TM_EnqueueTask(task_manager_t *tm, guint id, GError **error);
-GString *TM_RunTask(task_manager_t *tm, GError **error) G_GNUC_WARN_UNUSED_RESULT;
-gboolean TM_GetStats(task_manager_t *tm, tm_stats_t *out, GError **error);
+GString *TM_RunTask(task_manager_t *tm) G_GNUC_WARN_UNUSED_RESULT;
+gboolean TM_GetStats(task_manager_t *tm, tm_stats_t *out);
 
 const gchar *TM_TaskGetTitle(const task_manager_t *tm, guint id);
 gint TM_TaskGetPriority(const task_manager_t *tm, guint id);
