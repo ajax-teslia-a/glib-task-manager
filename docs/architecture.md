@@ -33,7 +33,7 @@ type, and the struct is defined in the `.c` file. Other modules use functions.
   manager reads title, priority, tags and creation time with the `TaskRepository_TaskGet*` accessors.
 - `tag_t` is a public `typedef` of `gchar` in `tag.h`: a tag is nothing more than its interned name.
   The tag repository itself stays opaque.
-- `Tag_RemoveFromTask` returns an opaque `gpointer` token, not a `tag_t*`. The tag may already be freed
+- `TAGR_RemoveFromTask` returns an opaque `gpointer` token, not a `tag_t*`. The tag may already be freed
   when the call returns, so the token is only for pointer comparison and must never be dereferenced.
 
 ## Lifecycle
@@ -71,7 +71,7 @@ they cannot dangle: an id whose task was removed simply fails `TR_TaskExists`.
 
 Lifetime rule for tags: a tag must be removed from `tasks_by_tag` before it is removed from `tags_by_name`,
 because that removal frees the name string. `task_t.tags` holds the same pointer, so `TR_RemoveTag`
-removes it from the array right after `Tag_RemoveFromTask` returns, using the returned token only to find
+removes it from the array right after `TAGR_RemoveFromTask` returns, using the returned token only to find
 the element. `TR_Remove` detaches every tag of the task before it frees the task.
 See [task_repository_diagram.md](task_repository_diagram.md).
 

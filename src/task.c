@@ -12,6 +12,8 @@ struct _task_t
 
 task_t *TASK_New(guint id, gint priority, const gchar *title)
 {
+    g_assert_nonnull(title);
+
     task_t *t = g_new0(task_t, 1);
     t->id = id;
     t->title = g_strdup(title);

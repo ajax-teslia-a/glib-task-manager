@@ -16,6 +16,7 @@ gint64 TR_TaskGetCreatedAt(const task_repository_t *task_repo, guint id);
 GPtrArray *TR_GetTopByPriority(const task_repository_t *task_repo, guint n) G_GNUC_WARN_UNUSED_RESULT;
 
 gboolean TR_AddTag(task_repository_t *task_repo, guint id, const gchar *tag_name);
+gboolean TR_AddTagArray(task_repository_t *task_repo, guint id, GPtrArray *tags);
 gboolean TR_RemoveTag(task_repository_t *task_repo, guint id, const gchar *tag_name);
 GPtrArray *TR_FindByTag(task_repository_t *task_repo, const gchar *tag_name) G_GNUC_WARN_UNUSED_RESULT;
 

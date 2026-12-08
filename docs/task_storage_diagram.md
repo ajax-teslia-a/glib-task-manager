@@ -72,5 +72,5 @@ A tag has no id and no struct of its own. Comparing two tags means comparing the
 
 A tag must be removed from `tasks_by_tag` **before** it is removed from `tags_by_name`, because removing it
 from `tags_by_name` frees the string. `task_t.tags` points at the same string, so the element is removed
-from that array right after `Tag_RemoveFromTask` returns. The pointer it returns is a token for that
+from that array right after `TAGR_RemoveFromTask` returns. The pointer it returns is a token for that
 comparison only; the tag may already be freed.

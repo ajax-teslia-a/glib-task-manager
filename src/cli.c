@@ -38,8 +38,9 @@ static gchar *parse_title(guint argc, gchar **argv, guint *out_end_idx, GError *
 
     // check if starts with " to handle multiword titles
     g_autoptr(GString) title = g_string_new(argv[0]);
-    *out_end_idx = 1;
+    guint end_idx = 1;
     if (argv[0][0] != '"') {
+        *out_end_idx = end_idx;
         return g_string_free(g_steal_pointer(&title), FALSE);
     }
 
@@ -48,6 +49,7 @@ static gchar *parse_title(guint argc, gchar **argv, guint *out_end_idx, GError *
             // title is a single surrounded word
             g_string_truncate(title, title->len - 1);  // remove trailing quote
             g_string_erase(title, 0, 1);               // remove leading quote
+            *out_end_idx = end_idx;
             return g_string_free(g_steal_pointer(&title), FALSE);
         } else {
             g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Title must not be empty and be correctly enclosed by \" characters");
@@ -55,23 +57,24 @@ static gchar *parse_title(guint argc, gchar **argv, guint *out_end_idx, GError *
         }
     }
 
-    for (; *out_end_idx < argc; (*out_end_idx)++) {
+    for (; end_idx < argc; end_idx++) {
         g_string_append(title, " ");
-        g_string_append(title, argv[*out_end_idx]);
-        if (argv[*out_end_idx][strlen(argv[*out_end_idx]) - 1] == '"') {
+        g_string_append(title, argv[end_idx]);
+        if (argv[end_idx][strlen(argv[end_idx]) - 1] == '"') {
             break;
         }
     }
 
-    if (*out_end_idx == argc || title->str[title->len - 1] != '"') {
+    if (end_idx == argc || title->str[title->len - 1] != '"') {
         g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Multiword title should be enclosed by \" characters");
         return NULL;
     }
 
-    (*out_end_idx)++;
+    end_idx++;
     g_string_truncate(title, title->len - 1);  // remove trailing quote
     g_string_erase(title, 0, 1);               // remove leading quote
 
+    *out_end_idx = end_idx;
     return g_strstrip(g_string_free(g_steal_pointer(&title), FALSE));  // remove other surrounding whitespaces
 }
 
@@ -423,7 +426,7 @@ static gboolean cli_handle_cmd(cli_t *cli)
 
 cli_t *CLI_Create(task_manager_t *tm, guint hist_size, GError **error)
 {
-    g_assert_nonnull(tm != NULL);
+    g_assert_nonnull(tm);
 
     cli_t *cli = g_new0(cli_t, 1);
     cli->tm = tm;
@@ -434,10 +437,7 @@ cli_t *CLI_Create(task_manager_t *tm, guint hist_size, GError **error)
 
     GError *err = NULL;
     cli->regex = g_regex_new("\\s+", G_REGEX_OPTIMIZE, 0, &err);
-    if (!cli->regex) {
-        g_printerr("Failed to create regex: %s\n", err ? err->message : "");
-    }
-    g_assert_nonnull(cli->regex);
+    g_assert_no_error(err);
 
     cli->in = g_io_channel_unix_new(STDIN_FILENO);
     cli->running = FALSE;
@@ -448,16 +448,8 @@ gboolean CLI_Start(cli_t *cli, GError **error)
 {
     g_assert_nonnull(cli);
     g_assert_nonnull(cli->tm);
-
-    if (cli->hist_size > 0 && cli->history == NULL) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "cli history must be configured properly");
-        return FALSE;
-    }
-
-    if (!cli->in) {
-        g_set_error_literal(error, CLI_ERROR, CLI_ERROR_INVALID_ARG, "GIOChannel is not initialized");
-        return FALSE;
-    }
+    g_assert_nonnull(cli->in);
+    g_assert(!(cli->hist_size > 0 && cli->history == NULL));
 
     cli->running = TRUE;
     while (cli->running) {

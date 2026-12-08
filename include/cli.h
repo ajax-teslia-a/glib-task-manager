@@ -11,8 +11,6 @@ typedef enum
     CLI_ERROR_USAGE,
     CLI_ERROR_UNKNOWN_CMD,
     CLI_ERROR_PARSE,
-    CLI_ERROR_INTERNAL,
-    CLI_TM_ERROR_INTERNAL,
 } cli_error_t;
 
 typedef struct _cli_t cli_t;

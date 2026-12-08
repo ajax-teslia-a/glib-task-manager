@@ -13,6 +13,16 @@ struct _task_manager_t
     gint max_task_priority;
 };
 
+static gboolean validate_tag(const gchar *tag_name, GError **error)
+{
+    if (!string_is_valid(tag_name)) {
+        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Tag name must not be empty");
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
 gboolean TM_AddTask(task_manager_t *tm, gint priority, const gchar *title, GPtrArray *tags, GError **error)
 {
     g_assert_nonnull(tm);
@@ -30,8 +40,7 @@ gboolean TM_AddTask(task_manager_t *tm, gint priority, const gchar *title, GPtrA
 
     if (tags) {  // optional
         for (guint i = 0; i < tags->len; i++) {
-            if (!string_is_valid(g_ptr_array_index(tags, i))) {
-                g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Tag name must not be empty");
+            if (!validate_tag(g_ptr_array_index(tags, i), error)) {
                 return FALSE;
             }
         }
@@ -43,15 +52,9 @@ gboolean TM_AddTask(task_manager_t *tm, gint priority, const gchar *title, GPtrA
         return FALSE;
     }
 
-    if (tags) {
-        for (guint i = 0; i < tags->len; i++) {
-            if (!TR_AddTag(tm->task_repository, task_id, g_ptr_array_index(tags, i))) {
-                g_set_error(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Found duplicate tag (%c%s) or other internal error occurred",
-                    TAG_START_TOKEN, (gchar *)g_ptr_array_index(tags, i));
-                TR_Remove(tm->task_repository, task_id);
-                return FALSE;
-            }
-        }
+    if (tags && !TR_AddTagArray(tm->task_repository, task_id, tags)) {
+        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Found duplicate tag in list or other internal error occurred");
+        return FALSE;
     }
 
     return TRUE;
@@ -70,17 +73,25 @@ gboolean TM_DeleteTask(task_manager_t *tm, guint id, GError **error)
     return TRUE;
 }
 
+static gboolean check_task_exist(task_manager_t *tm, guint id, GError **error)
+{
+    if (!TR_TaskExists(tm->task_repository, id)) {
+        g_set_error(error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) not found", id);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
 gboolean TM_TagTask(task_manager_t *tm, guint id, const gchar *tag_name, GError **error)
 {
     g_assert_nonnull(tm);
 
-    if (!string_is_valid(tag_name)) {
-        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Tag name must not be empty");
+    if (!validate_tag(tag_name, error)) {
         return FALSE;
     }
 
-    if (!TR_TaskExists(tm->task_repository, id)) {
-        g_set_error(error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) not found", id);
+    if (!check_task_exist(tm, id, error)) {
         return FALSE;
     }
 
@@ -96,13 +107,11 @@ gboolean TM_UntagTask(task_manager_t *tm, guint id, const gchar *tag_name, GErro
 {
     g_assert_nonnull(tm);
 
-    if (!string_is_valid(tag_name)) {
-        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Tag name must not be empty");
+    if (!validate_tag(tag_name, error)) {
         return FALSE;
     }
 
-    if (!TR_TaskExists(tm->task_repository, id)) {
-        g_set_error(error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) not found", id);
+    if (!check_task_exist(tm, id, error)) {
         return FALSE;
     }
 
@@ -119,8 +128,7 @@ GPtrArray *TM_FindByTag(task_manager_t *tm, const gchar *tag_name, GError **erro
 {
     g_assert_nonnull(tm);
 
-    if (!string_is_valid(tag_name)) {
-        g_set_error_literal(error, TM_ERROR, TM_ERROR_INVALID_ARG, "Tag name must not be empty");
+    if (!validate_tag(tag_name, error)) {
         return NULL;
     }
 
@@ -137,8 +145,7 @@ gboolean TM_EnqueueTask(task_manager_t *tm, guint id, GError **error)
 {
     g_assert_nonnull(tm);
 
-    if (!TR_TaskExists(tm->task_repository, id)) {
-        g_set_error(error, TM_ERROR, TM_ERROR_TASK_NOT_FOUND, "Task with id=(%u) not found", id);
+    if (!check_task_exist(tm, id, error)) {
         return FALSE;
     }
 

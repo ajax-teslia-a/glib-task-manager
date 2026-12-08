@@ -44,7 +44,7 @@ gboolean TR_Remove(task_repository_t *task_repo, guint id)
     task_t *task = g_sequence_get(it);
     GPtrArray *task_tags = TASK_GetTags(task);
     for (guint i = 0; i < task_tags->len; i++) {
-        TAG_RemoveFromTask(task_repo->tags, id, g_ptr_array_index(task_tags, i));
+        TAGR_RemoveFromTask(task_repo->tags, id, g_ptr_array_index(task_tags, i));
     }
     g_hash_table_remove(task_repo->task_by_id, GUINT_TO_POINTER(id));
     g_sequence_remove(it);
@@ -116,13 +116,14 @@ GPtrArray *TR_GetTopByPriority(const task_repository_t *task_repo, guint n)
 gboolean TR_AddTag(task_repository_t *task_repo, guint id, const gchar *tag_name)
 {
     g_assert_nonnull(task_repo);
+    g_assert_nonnull(tag_name);
 
     const task_t *task = get_task_by_id(task_repo, id);
     if (!task) {
         return FALSE;
     }
 
-    const tag_t *tag = TAG_AddToTask(task_repo->tags, id, tag_name);
+    const tag_t *tag = TAGR_AddToTask(task_repo->tags, id, tag_name);
     if (!tag) {
         return FALSE;
     }
@@ -131,16 +132,32 @@ gboolean TR_AddTag(task_repository_t *task_repo, guint id, const gchar *tag_name
     return TRUE;
 }
 
+gboolean TR_AddTagArray(task_repository_t *task_repo, guint id, GPtrArray *tags)
+{
+    g_assert_nonnull(task_repo);
+    g_assert_nonnull(tags);
+
+    for (guint i = 0; i < tags->len; i++) {
+        if (!TR_AddTag(task_repo, id, g_ptr_array_index(tags, i))) {
+            TR_Remove(task_repo, id);
+            return FALSE;
+        }
+    }
+
+    return TRUE;
+}
+
 gboolean TR_RemoveTag(task_repository_t *task_repo, guint id, const gchar *tag_name)
 {
     g_assert_nonnull(task_repo);
+    g_assert_nonnull(tag_name);
 
     const task_t *task = get_task_by_id(task_repo, id);
     if (!task) {
         return FALSE;
     }
 
-    guintptr removed_tag = TAG_RemoveFromTask(task_repo->tags, id, tag_name);
+    guintptr removed_tag = TAGR_RemoveFromTask(task_repo->tags, id, tag_name);
     if (!removed_tag) {
         return FALSE;
     }
@@ -153,7 +170,7 @@ GPtrArray *TR_FindByTag(task_repository_t *task_repo, const gchar *tag_name)
     g_assert_nonnull(task_repo);
     g_assert_nonnull(tag_name);
 
-    return TAG_GetAllTasks(task_repo->tags, tag_name);
+    return TAGR_GetAllTasks(task_repo->tags, tag_name);
 }
 
 guint TR_GetTaskCount(const task_repository_t *task_repo)
@@ -165,7 +182,7 @@ guint TR_GetTaskCount(const task_repository_t *task_repo)
 guint TR_GetTagCount(const task_repository_t *task_repo)
 {
     g_assert_nonnull(task_repo);
-    return TAG_GetCount(task_repo->tags);
+    return TAGR_GetCount(task_repo->tags);
 }
 
 task_repository_t *TR_Create(void)
