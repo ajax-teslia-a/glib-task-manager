@@ -70,7 +70,9 @@ guintptr TAGR_RemoveFromTask(tag_repository_t *tag_repo, guint task_id, const gc
         g_hash_table_remove(task_set, GUINT_TO_POINTER(task_id));
         if (g_hash_table_size(task_set) == 0) {
             g_hash_table_remove(tag_repo->tasks_by_tag, tag);  // do not store detached tags
-            tag_delete(tag_repo, tag_name);
+            if (!tag_delete(tag_repo, tag_name)) {
+                return (guintptr)NULL;
+            }
         }
     }
 

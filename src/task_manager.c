@@ -26,6 +26,10 @@ static gboolean validate_tag(const gchar *tag_name, GError **error)
 
 static gboolean validate_tags_array(const GPtrArray *tags, GError **error)
 {
+    if (!tags) {
+        return TRUE;
+    }
+
     g_autoptr(GHashTable) tag_set = g_hash_table_new(g_str_hash, g_str_equal);
     for (guint i = 0; i < tags->len; i++) {
         const gchar *tag = g_ptr_array_index(tags, i);
@@ -63,25 +67,15 @@ static gboolean validate_title(const gchar *title, GError **error)
     return TRUE;
 }
 
-gboolean TM_AddTask(task_manager_t *tm, gint priority, const gchar *title, GPtrArray *tags, GError **error)
+gboolean TM_AddTask(task_manager_t *tm, gint priority, const gchar *title, const GPtrArray *tags, GError **error)
 {
     g_assert_nonnull(tm);
-
-    if (!validate_priority(tm, priority, error) || !validate_title(title, error)) {
+    if (!validate_priority(tm, priority, error) || !validate_title(title, error) || !validate_tags_array(tags, error)) {
         return FALSE;
     }
 
     guint task_id = 0;
-    if (tags) {
-        if (!validate_tags_array(tags, error)) {
-            return FALSE;
-        }
-
-        task_id = TR_AddWithTags(tm->task_repository, priority, title, tags);
-    } else {
-        task_id = TR_Add(tm->task_repository, priority, title);
-    }
-
+    task_id = TR_Add(tm->task_repository, priority, title, tags);
     if (task_id == INVALID_TASK_ID) {
         g_set_error_literal(error, TM_ERROR, TM_ERROR_INTERNAL, "ID pool exhausted. New task cannot be created");
         return FALSE;
@@ -209,15 +203,15 @@ gboolean TM_RunTask(task_manager_t *tm, tm_run_result_t *result, GError **error)
     return TRUE;
 }
 
-gboolean TM_GetStats(const task_manager_t *tm, tm_stats_t *out)
+tm_stats_t TM_GetStats(const task_manager_t *tm)
 {
     g_assert_nonnull(tm);
-    g_assert_nonnull(out);
 
-    out->task_n = TR_GetTaskCount(tm->task_repository);
-    out->unique_tags_n = TR_GetTagCount(tm->task_repository);
-    out->queue_size = tm->run_queue->length;
-    return TRUE;
+    return (tm_stats_t){
+        .task_n = TR_GetTaskCount(tm->task_repository),
+        .unique_tags_n = TR_GetTagCount(tm->task_repository),
+        .queue_size = g_queue_get_length(tm->run_queue),
+    };
 }
 
 gboolean TM_GetTaskView(const task_manager_t *tm, guint id, task_view_t *view, GError **error)

@@ -28,10 +28,6 @@ int main(void)
         return EXIT_FAILURE;
     }
 
-    if (!CLI_Start(cli)) {  // loops until "quit" command or EOF
-        g_printerr("CLI_Start failed\n");
-        return EXIT_FAILURE;
-    }
-
-    return 0;
+    CLI_Start(cli);  // loops until "quit" command or EOF
+    return EXIT_SUCCESS;
 }

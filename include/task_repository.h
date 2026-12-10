@@ -14,8 +14,7 @@ typedef enum
     TR_STATUS_TAG_NOT_ATTACHED,
 } tr_status_t;
 
-guint TR_Add(task_repository_t *task_repo, gint priority, const gchar *title);
-guint TR_AddWithTags(task_repository_t *task_repo, gint priority, const gchar *title, const GPtrArray *tags);
+guint TR_Add(task_repository_t *task_repo, gint priority, const gchar *title, const GPtrArray *tags);
 gboolean TR_Remove(task_repository_t *task_repo, guint id);
 
 gboolean TR_TaskExists(const task_repository_t *task_repo, guint id);

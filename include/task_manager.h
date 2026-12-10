@@ -32,7 +32,7 @@ typedef struct
     gint priority;
 } tm_run_result_t;
 
-gboolean TM_AddTask(task_manager_t *tm, gint priority, const gchar *title, GPtrArray *tags, GError **error);
+gboolean TM_AddTask(task_manager_t *tm, gint priority, const gchar *title, const GPtrArray *tags, GError **error);
 gboolean TM_DeleteTask(task_manager_t *tm, guint id, GError **error);
 gboolean TM_TagTask(task_manager_t *tm, guint id, const gchar *tag_name, GError **error);
 gboolean TM_UntagTask(task_manager_t *tm, guint id, const gchar *tag_name, GError **error);
@@ -40,7 +40,7 @@ GPtrArray *TM_FindByTag(const task_manager_t *tm, const gchar *tag_name, GError 
 GPtrArray *TM_GetTopByPriority(const task_manager_t *tm, guint n) G_GNUC_WARN_UNUSED_RESULT;
 gboolean TM_EnqueueTask(task_manager_t *tm, guint id, GError **error);
 gboolean TM_RunTask(task_manager_t *tm, tm_run_result_t *result, GError **error) G_GNUC_WARN_UNUSED_RESULT;
-gboolean TM_GetStats(const task_manager_t *tm, tm_stats_t *out);
+tm_stats_t TM_GetStats(const task_manager_t *tm);
 
 gboolean TM_GetTaskView(const task_manager_t *tm, guint id, task_view_t *view, GError **error);
 

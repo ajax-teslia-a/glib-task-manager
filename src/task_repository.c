@@ -12,26 +12,7 @@ struct _task_repository_t
     tag_repository_t *tags;  // maps tags to ids
 };
 
-guint TR_AddWithTags(task_repository_t *task_repo, gint priority, const gchar *title, const GPtrArray *tags)
-{
-    g_assert_nonnull(task_repo);
-    g_assert_nonnull(title);
-    g_assert_nonnull(tags);
-
-    guint task_id = TR_Add(task_repo, priority, title);
-    if (task_id == INVALID_TASK_ID) {
-        return INVALID_TASK_ID;
-    }
-
-    if (TR_AddTagArray(task_repo, task_id, tags) != TR_STATUS_OK) {
-        TR_Remove(task_repo, task_id);
-        return INVALID_TASK_ID;
-    }
-
-    return task_id;
-}
-
-guint TR_Add(task_repository_t *task_repo, gint priority, const gchar *title)
+static guint add_task_to_repo(task_repository_t *task_repo, gint priority, const gchar *title)
 {
     g_assert_nonnull(task_repo);
     g_assert_nonnull(title);
@@ -49,6 +30,26 @@ guint TR_Add(task_repository_t *task_repo, gint priority, const gchar *title)
     g_hash_table_insert(task_repo->task_by_id, GUINT_TO_POINTER(task_repo->next_task_id), it);
     task_repo->next_task_id++;
     return TASK_GetID(task);
+}
+
+guint TR_Add(task_repository_t *task_repo, gint priority, const gchar *title, const GPtrArray *tags)
+{
+    g_assert_nonnull(task_repo);
+    g_assert_nonnull(title);
+
+    guint task_id = add_task_to_repo(task_repo, priority, title);
+    if (task_id == INVALID_TASK_ID) {
+        return INVALID_TASK_ID;
+    }
+
+    if (tags) {
+        if (TR_AddTagArray(task_repo, task_id, tags) != TR_STATUS_OK) {
+            TR_Remove(task_repo, task_id);
+            return INVALID_TASK_ID;
+        }
+    }
+
+    return task_id;
 }
 
 typedef struct
@@ -209,7 +210,7 @@ task_repository_t *TR_Create(void)
     task_repository_t *task_repo = g_new0(task_repository_t, 1);
     task_repo->tasks = g_sequence_new(TASK_Free);
     task_repo->task_by_id = g_hash_table_new(g_direct_hash, g_direct_equal);
-    task_repo->next_task_id = 1;
+    task_repo->next_task_id = INVALID_TASK_ID + 1;
     task_repo->tags = TAGR_Create();
 
     return task_repo;

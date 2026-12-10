@@ -5,6 +5,11 @@
 #include <unistd.h>
 
 #define TAG_START_TOKEN '#'
+#define TITLE_ENCLOSING_CHAR '"'
+#define MIN_ENCLOSED_TITLE_LENGTH ((sizeof(gchar) * 2) + 1)
+#define ARGS_UNLIMITED (-1)
+
+#define CMD_QUIT "quit"
 
 // clang-format off
 G_DEFINE_QUARK(cli-error-quark, cli_error)
@@ -50,20 +55,21 @@ static gchar *parse_title(guint argc, gchar **argv, guint *out_end_idx, GError *
     // check if starts with " to handle multiword titles
     g_autoptr(GString) title = g_string_new(argv[0]);
     guint end_idx = 1;
-    if (argv[0][0] != '"') {
+    if (argv[0][0] != TITLE_ENCLOSING_CHAR) {
         *out_end_idx = end_idx;
         return g_string_free(g_steal_pointer(&title), FALSE);
     }
 
-    if (title->str[title->len - 1] == '"') {
-        if (title->len > 2) {
+    if (title->str[title->len - 1] == TITLE_ENCLOSING_CHAR) {
+        if (title->len >= MIN_ENCLOSED_TITLE_LENGTH) {
             // title is a single surrounded word
             g_string_truncate(title, title->len - 1);  // remove trailing quote
             g_string_erase(title, 0, 1);               // remove leading quote
             *out_end_idx = end_idx;
             return g_string_free(g_steal_pointer(&title), FALSE);
         } else {
-            g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Title must not be empty and be correctly enclosed by \" characters");
+            g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Title must not be empty and be correctly enclosed by (%c) characters",
+                TITLE_ENCLOSING_CHAR);
             return NULL;
         }
     }
@@ -71,13 +77,13 @@ static gchar *parse_title(guint argc, gchar **argv, guint *out_end_idx, GError *
     for (; end_idx < argc; end_idx++) {
         g_string_append(title, " ");
         g_string_append(title, argv[end_idx]);
-        if (argv[end_idx][strlen(argv[end_idx]) - 1] == '"') {
+        if (argv[end_idx][strlen(argv[end_idx]) - 1] == TITLE_ENCLOSING_CHAR) {
             break;
         }
     }
 
-    if (end_idx == argc || title->str[title->len - 1] != '"') {
-        g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Multiword title should be enclosed by \" characters");
+    if (end_idx == argc || title->str[title->len - 1] != TITLE_ENCLOSING_CHAR) {
+        g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Multiword title should be enclosed by %c characters", TITLE_ENCLOSING_CHAR);
         return NULL;
     }
 
@@ -118,22 +124,25 @@ static GPtrArray *parse_tags(guint argc, gchar **argv, GError **error)
 
 static gboolean cmd_add(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
+    const gchar *arg_priority = *argv;
     gint64 priority;
-    if (!g_ascii_string_to_signed(argv[1], 10, G_MININT, G_MAXINT, &priority, error)) {
+    if (!g_ascii_string_to_signed(arg_priority, DECIMAL_BASE, G_MININT, G_MAXINT, &priority, error)) {
         return FALSE;
     }
+    argc--;
 
-    const guint title_start_idx = 2;
+    gchar **arg_title = ++argv;
     guint title_end_idx = 0;
-    g_autofree gchar *title = parse_title(argc - title_start_idx, &(argv[title_start_idx]), &title_end_idx, error);
+    g_autofree gchar *title = parse_title(argc, arg_title, &title_end_idx, error);
     if (title == NULL) {
         return FALSE;
     }
+    argc -= title_end_idx;
 
-    const guint tag_start_offset = title_start_idx + title_end_idx;
     g_autoptr(GPtrArray) tags = NULL;
-    if (tag_start_offset < argc) {
-        tags = parse_tags(argc - tag_start_offset, &(argv[tag_start_offset]), error);
+    if (argc > 0) {
+        gchar **arg_tags = argv + title_end_idx;
+        tags = parse_tags(argc, arg_tags, error);
         if (!tags) {
             return FALSE;
         }
@@ -144,28 +153,33 @@ static gboolean cmd_add(cli_t *cli, guint argc, gchar **argv, GError **error)
 
 static gboolean cmd_del(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
+    const gchar *arg_id = *argv;
     guint id;
-    return parse_uint(argv[1], &id, error) && TM_DeleteTask(cli->tm, id, error);
+    return parse_uint(arg_id, &id, error) && TM_DeleteTask(cli->tm, id, error);
 }
 
 static gboolean cmd_tag(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
+    const gchar *arg_id = *argv;
+    gchar *arg_tag = *++argv;
     guint id;
-    if (!parse_uint(argv[1], &id, error) || !validate_tag(argv[2], error)) {
+    if (!parse_uint(arg_id, &id, error) || !validate_tag(arg_tag, error)) {
         return FALSE;
     }
 
-    return TM_TagTask(cli->tm, id, (argv[2] + 1), error);
+    return TM_TagTask(cli->tm, id, ++arg_tag, error);
 }
 
 static gboolean cmd_untag(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
+    const gchar *arg_id = *argv;
+    gchar *arg_tag = *++argv;
     guint id;
-    if (!parse_uint(argv[1], &id, error) || !validate_tag(argv[2], error)) {
+    if (!parse_uint(arg_id, &id, error) || !validate_tag(arg_tag, error)) {
         return FALSE;
     }
 
-    return TM_UntagTask(cli->tm, id, (argv[2] + 1), error);
+    return TM_UntagTask(cli->tm, id, ++arg_tag, error);
 }
 
 static void list_tasks(const task_manager_t *tm, GPtrArray *task_ids, GString *out)
@@ -179,8 +193,8 @@ static void list_tasks(const task_manager_t *tm, GPtrArray *task_ids, GString *o
         }
 
         g_autofree gchar *created_at_str = format_timestamp(view.created_at);
-        g_string_append_printf(
-            out, "   %u. (%u) - \"%s\", priority=(%d), created at=(%s)", i + 1, task_id, view.title, view.priority, created_at_str);
+        g_string_append_printf(out, "   %u. (%u) - %c%s%c, priority=(%d), created at=(%s)", i + 1, task_id, TITLE_ENCLOSING_CHAR,
+            view.title, TITLE_ENCLOSING_CHAR, view.priority, created_at_str);
 
         const GPtrArray *task_tags = view.tags;
         if (task_tags->len > 0) {
@@ -196,11 +210,12 @@ static void list_tasks(const task_manager_t *tm, GPtrArray *task_ids, GString *o
 
 static gboolean cmd_find(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if (!validate_tag(argv[1], error)) {
+    const gchar *arg_tag = *argv;
+    if (!validate_tag(arg_tag, error)) {
         return FALSE;
     }
 
-    const gchar *tag_name = argv[1] + 1;
+    const gchar *tag_name = ++arg_tag;
     g_autoptr(GPtrArray) task_ids = TM_FindByTag(cli->tm, tag_name, error);
     if (!task_ids || task_ids->len == 0) {
         g_print("Not found any references to tag: %c%s\n", TAG_START_TOKEN, tag_name);
@@ -217,8 +232,9 @@ static gboolean cmd_find(cli_t *cli, guint argc, gchar **argv, GError **error)
 
 static gboolean cmd_top(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
+    const gchar *arg_n = *argv;
     guint n;
-    if (!parse_uint(argv[1], &n, error)) {
+    if (!parse_uint(arg_n, &n, error)) {
         return FALSE;
     }
 
@@ -237,8 +253,9 @@ static gboolean cmd_top(cli_t *cli, guint argc, gchar **argv, GError **error)
 
 static gboolean cmd_enqueue(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
+    const gchar *arg_id = *argv;
     guint id;
-    return parse_uint(argv[1], &id, error) && TM_EnqueueTask(cli->tm, id, error);
+    return parse_uint(arg_id, &id, error) && TM_EnqueueTask(cli->tm, id, error);
 }
 
 static gboolean cmd_run(cli_t *cli, guint argc, gchar **argv, GError **error)
@@ -248,7 +265,8 @@ static gboolean cmd_run(cli_t *cli, guint argc, gchar **argv, GError **error)
         return FALSE;
     }
 
-    g_print("Run task (%u) - \"%s\", with priority=(%d)\n", result.id, result.title, result.priority);
+    g_print("Run task (%u) - %c%s%c, with priority=(%d)\n", result.id, TITLE_ENCLOSING_CHAR, result.title, TITLE_ENCLOSING_CHAR,
+        result.priority);
     g_free(result.title);
     return TRUE;
 }
@@ -273,10 +291,7 @@ static gboolean cmd_history(cli_t *cli, guint argc, gchar **argv, GError **error
 
 static gboolean cmd_stats(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    tm_stats_t st;
-    if (!TM_GetStats(cli->tm, &st)) {
-        return FALSE;
-    }
+    tm_stats_t st = TM_GetStats(cli->tm);
     g_print("STATS: tasks (%u), unique tags (%u), queued (%u)\n", st.task_n, st.unique_tags_n, st.queue_size);
     return TRUE;
 }
@@ -291,7 +306,7 @@ static gboolean cmd_help(cli_t *cli, guint argc, gchar **argv, GError **error);
 
 // adapters are called only from cli_dispatch_cmd, which guarantees a valid cli, argc within [min, max] and a NULL-terminated argv
 static const cli_cmd_t commands[] = {
-    {"add", 2, -1, cmd_add, "add <priority> <title> [#tag1 #tag2 ...]"},
+    {"add", 2, ARGS_UNLIMITED, cmd_add, "add <priority> <title> [#tag1 #tag2 ...]"},
     {"del", 1, 1, cmd_del, "del <id>"},
     {"tag", 2, 2, cmd_tag, "tag <id> <#tag>"},
     {"untag", 2, 2, cmd_untag, "untag <id> <#tag>"},
@@ -302,7 +317,7 @@ static const cli_cmd_t commands[] = {
     {"history", 0, 0, cmd_history, "history"},
     {"stats", 0, 0, cmd_stats, "stats"},
     {"help", 0, 0, cmd_help, "help"},
-    {"quit", 0, 0, cmd_quit, "quit"},
+    {CMD_QUIT, 0, 0, cmd_quit, CMD_QUIT},
 };
 
 static gboolean cmd_help(cli_t *cli, guint argc, gchar **argv, GError **error)
@@ -319,27 +334,28 @@ static gboolean cli_dispatch_cmd(cli_t *cli, guint argc, gchar **argv, GError **
 {
     for (gsize i = 0; i < G_N_ELEMENTS(commands); i++) {
         const cli_cmd_t *c = &commands[i];
-        if (g_strcmp0(argv[0], c->name) != 0) {
+        const gchar *cmd_name = *argv;
+        if (g_strcmp0(cmd_name, c->name) != 0) {
             continue;
         }
 
         guint n = argc - 1;  // do not count command itself
-        if (n < c->min_args || (c->max_args >= 0 && n > (guint)c->max_args)) {
+        if (n < c->min_args || (c->max_args != ARGS_UNLIMITED && n > (guint)c->max_args)) {
             g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Usage: %s", c->usage);
             return FALSE;
         }
 
-        return c->fn(cli, argc, argv, error);
+        return c->fn(cli, --argc, ++argv, error);
     }
 
     g_set_error(error, CLI_ERROR, CLI_ERROR_UNKNOWN_CMD, "Unknown command: %s", argv[0]);
     return FALSE;
 }
 
-static gboolean cli_history_record_cmd(cli_t *cli, const gchar *cmd)
+static void cli_history_record_cmd(cli_t *cli, const gchar *cmd)
 {
     if (cli->hist_size == 0) {
-        return TRUE;
+        return;
     }
 
     g_assert_nonnull(cli->history);
@@ -351,7 +367,6 @@ static gboolean cli_history_record_cmd(cli_t *cli, const gchar *cmd)
     }
 
     g_queue_push_tail(cli->history, g_strdup(cmd));
-    return TRUE;
 }
 
 static gchar *cli_read_line(GIOChannel *in, GError **error)
@@ -365,7 +380,7 @@ static gchar *cli_read_line(GIOChannel *in, GError **error)
     // catch Ctrl+D or other IO errors
     if (st == G_IO_STATUS_EOF || st == G_IO_STATUS_ERROR) {
         g_print("\n");
-        line = g_strdup("quit");
+        line = g_strdup(CMD_QUIT);
         return g_steal_pointer(&line);
     };
 
@@ -399,7 +414,7 @@ static gboolean cli_line_is_clean(const gchar *line, GError **error)
     return TRUE;
 }
 
-static gboolean cli_handle_cmd(cli_t *cli)
+static void cli_handle_cmd(cli_t *cli)
 {
     g_autoptr(GError) err = NULL;
     g_autofree gchar *line = cli_read_line(cli->in, &err);
@@ -407,18 +422,18 @@ static gboolean cli_handle_cmd(cli_t *cli)
         if (err) {
             g_printerr("Failed to parse input: %s\n", err->message);
         }
-        return FALSE;
+        return;
     }
 
     if (!cli_line_is_clean(line, &err)) {  // check for forbidden symbols
         g_printerr("Failed to parse input: %s\n", err->message);
-        return FALSE;
+        return;
     }
 
     g_auto(GStrv) argv = g_regex_split(cli->regex, line, 0);
     if (!argv) {
         g_printerr("Failed to parse arguments from input\n");
-        return FALSE;
+        return;
     }
     guint argc = g_strv_length(argv);
 
@@ -430,10 +445,8 @@ static gboolean cli_handle_cmd(cli_t *cli)
         } else {
             g_printerr("%s\n", err ? err->message : "");
         }
-        return FALSE;
+        return;
     }
-
-    return TRUE;
 }
 
 cli_t *CLI_Create(task_manager_t *tm, guint hist_size)
@@ -456,7 +469,7 @@ cli_t *CLI_Create(task_manager_t *tm, guint hist_size)
     return cli;
 }
 
-gboolean CLI_Start(cli_t *cli)
+void CLI_Start(cli_t *cli)
 {
     g_assert_nonnull(cli);
     g_assert_nonnull(cli->tm);
@@ -467,8 +480,6 @@ gboolean CLI_Start(cli_t *cli)
     while (cli->running) {
         cli_handle_cmd(cli);
     }
-
-    return TRUE;
 }
 
 void CLI_Delete(cli_t *cli)
