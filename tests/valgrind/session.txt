@@ -1,33 +1,43 @@
 help
+stats
+top 5
+run
+history
 add 5 write #work #urgent
 add 5 test #work
-add 9 deploy #urgent #ops
+add 10 deploy #urgent #ops
 add 1 cleanup
+add 6 "solo" #docs
 add 4 "write the report" #work #docs
+add 4 "  leading space  "
 add 3 review #a #a
 add 3 "unterminated #x
+add 5 ""
+add 5 "
+add 5 "   "
+add 5 #notatitle
 add 5 word notatag
+add 5 word #
 top 3
 top 100
 top 0
 find #work
-find #urgent
 find #nope
 find work
+find #
 tag 3 #work
 tag 3 #work
 tag 99 #x
 tag 3 x
+tag 3 #
 untag 3 #work
 untag 3 #work
 untag 3 #nope
 untag 99 #work
-find #work
 del 0
-find #work
-find #urgent
 del 2
-find #urgent
+find #work
+del 3
 find #ops
 stats
 del 2
@@ -35,20 +45,19 @@ del abc
 del -1
 del 99999999999
 enqueue 1
-enqueue 3
+enqueue 4
 enqueue 1
 enqueue 99
 stats
-del 3
-stats
+run
 run
 run
 add 7 late #work
-enqueue 5
-add
+enqueue 7
 add 5
 add 11 x
 add 0 x
+add -5 x
 add abc x
 top
 top abc
@@ -57,4 +66,6 @@ run extra
 foo
 
 history
+stats
+quit
 stats
