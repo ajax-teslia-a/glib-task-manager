@@ -4,9 +4,20 @@
 #include <stdio.h>
 #include <unistd.h>
 
+#define TAG_START_TOKEN '#'
+
 // clang-format off
 G_DEFINE_QUARK(cli-error-quark, cli_error)
 // clang-format on
+
+#define CLI_ERROR cli_error_quark()
+GQuark cli_error_quark(void);
+typedef enum
+{
+    CLI_ERROR_USAGE,
+    CLI_ERROR_UNKNOWN_CMD,
+    CLI_ERROR_PARSE,
+} cli_error_t;
 
 struct _cli_t
 {
@@ -78,19 +89,26 @@ static gchar *parse_title(guint argc, gchar **argv, guint *out_end_idx, GError *
     return g_strstrip(g_string_free(g_steal_pointer(&title), FALSE));  // remove other surrounding whitespaces
 }
 
+static gboolean validate_tag(const gchar *tag, GError **error)
+{
+    if (tag[0] != TAG_START_TOKEN || tag[1] == '\0') {
+        g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Tag must be a single word and start with \'%c\' token\n", TAG_START_TOKEN);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
 static GPtrArray *parse_tags(guint argc, gchar **argv, GError **error)
 {
     g_autoptr(GHashTable) unique_tags = g_hash_table_new(g_str_hash, g_str_equal);
     for (guint i = 0; i < argc; i++) {
-        if ((argv[i])[0] != TAG_START_TOKEN) {
-            g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE,
-                "Found malformed tag: \"%s\". Tag should be single word and start with \'%c\' token\n", argv[i], TAG_START_TOKEN);
+        if (!validate_tag(argv[i], error)) {
             return NULL;
         }
 
-        memmove(argv[i], argv[i] + 1, strlen(argv[i]));  // strip tag token
-        if (!g_hash_table_add(unique_tags, argv[i])) {
-            g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Found duplicate tag: \"#%s\"\n", argv[i]);
+        if (!g_hash_table_add(unique_tags, argv[i] + 1)) {
+            g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Found duplicate tag: \"%s\"\n", argv[i]);
             return NULL;
         }
     }
@@ -132,45 +150,39 @@ static gboolean cmd_del(cli_t *cli, guint argc, gchar **argv, GError **error)
 
 static gboolean cmd_tag(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if ((argv[2])[0] != TAG_START_TOKEN) {
-        g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Tag must start with \"%c\" token", TAG_START_TOKEN);
-        return FALSE;
-    }
-
     guint id;
-    if (!parse_uint(argv[1], &id, error)) {
+    if (!parse_uint(argv[1], &id, error) || !validate_tag(argv[2], error)) {
         return FALSE;
     }
 
-    memmove(argv[2], argv[2] + 1, strlen(argv[2]));
-    return TM_TagTask(cli->tm, id, argv[2], error);
+    return TM_TagTask(cli->tm, id, (argv[2] + 1), error);
 }
 
 static gboolean cmd_untag(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if ((argv[2])[0] != TAG_START_TOKEN) {
-        g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Tag must start with \"%c\" token", TAG_START_TOKEN);
-        return FALSE;
-    }
-
     guint id;
-    if (!parse_uint(argv[1], &id, error)) {
+    if (!parse_uint(argv[1], &id, error) || !validate_tag(argv[2], error)) {
         return FALSE;
     }
 
-    memmove(argv[2], argv[2] + 1, strlen(argv[2]));
-    return TM_UntagTask(cli->tm, id, argv[2], error);
+    return TM_UntagTask(cli->tm, id, (argv[2] + 1), error);
 }
 
 static void list_tasks(const task_manager_t *tm, GPtrArray *task_ids, GString *out)
 {
     for (guint i = 0; i < task_ids->len; i++) {
         guint task_id = GPOINTER_TO_UINT(g_ptr_array_index(task_ids, i));
-        g_autofree gchar *created_at_str = format_timestamp(TM_TaskGetCreatedAt(tm, task_id));
-        g_string_append_printf(out, "   %u. (%u) - \"%s\", priority=(%d), created at=(%s)", i + 1, task_id, TM_TaskGetTitle(tm, task_id),
-            TM_TaskGetPriority(tm, task_id), created_at_str);
 
-        const GPtrArray *task_tags = TM_TaskGetTags(tm, task_id);
+        task_view_t view;
+        if (!TM_GetTaskView(tm, task_id, &view, NULL)) {
+            continue;
+        }
+
+        g_autofree gchar *created_at_str = format_timestamp(view.created_at);
+        g_string_append_printf(
+            out, "   %u. (%u) - \"%s\", priority=(%d), created at=(%s)", i + 1, task_id, view.title, view.priority, created_at_str);
+
+        const GPtrArray *task_tags = view.tags;
         if (task_tags->len > 0) {
             g_string_append(out, ", tags: ");
             for (guint j = 0; j < task_tags->len; j++) {
@@ -184,13 +196,11 @@ static void list_tasks(const task_manager_t *tm, GPtrArray *task_ids, GString *o
 
 static gboolean cmd_find(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    if ((argv[1])[0] != TAG_START_TOKEN) {
-        g_set_error(error, CLI_ERROR, CLI_ERROR_USAGE, "Tag must start with \"%c\" token", TAG_START_TOKEN);
+    if (!validate_tag(argv[1], error)) {
         return FALSE;
     }
 
-    memmove(argv[1], argv[1] + 1, strlen(argv[1]));
-    const gchar *tag_name = argv[1];
+    const gchar *tag_name = argv[1] + 1;
     g_autoptr(GPtrArray) task_ids = TM_FindByTag(cli->tm, tag_name, error);
     if (!task_ids || task_ids->len == 0) {
         g_print("Not found any references to tag: %c%s\n", TAG_START_TOKEN, tag_name);
@@ -233,11 +243,13 @@ static gboolean cmd_enqueue(cli_t *cli, guint argc, gchar **argv, GError **error
 
 static gboolean cmd_run(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
-    g_autoptr(GString) out = TM_RunTask(cli->tm);
-    if (!out) {
+    tm_run_result_t result;
+    if (!TM_RunTask(cli->tm, &result, error)) {
         return FALSE;
     }
-    g_print("%s", out->str);
+
+    g_print("Run task (%u) - \"%s\", with priority=(%d)\n", result.id, result.title, result.priority);
+    g_free(result.title);
     return TRUE;
 }
 
@@ -424,7 +436,7 @@ static gboolean cli_handle_cmd(cli_t *cli)
     return TRUE;
 }
 
-cli_t *CLI_Create(task_manager_t *tm, guint hist_size, GError **error)
+cli_t *CLI_Create(task_manager_t *tm, guint hist_size)
 {
     g_assert_nonnull(tm);
 
@@ -444,12 +456,12 @@ cli_t *CLI_Create(task_manager_t *tm, guint hist_size, GError **error)
     return cli;
 }
 
-gboolean CLI_Start(cli_t *cli, GError **error)
+gboolean CLI_Start(cli_t *cli)
 {
     g_assert_nonnull(cli);
     g_assert_nonnull(cli->tm);
     g_assert_nonnull(cli->in);
-    g_assert(!(cli->hist_size > 0 && cli->history == NULL));
+    g_assert(cli->hist_size == 0 || cli->history != NULL);
 
     cli->running = TRUE;
     while (cli->running) {

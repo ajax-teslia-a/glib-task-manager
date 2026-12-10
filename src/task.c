@@ -35,37 +35,34 @@ void TASK_Free(gpointer data)
     g_free(t);
 }
 
+void TASK_ForEachTag(const task_t *task, task_tag_cb cb, gpointer user_data)
+{
+    g_assert_nonnull(task);
+    g_assert_nonnull(cb);
+
+    for (guint i = 0; i < task->tags->len; i++) {
+        cb(g_ptr_array_index(task->tags, i), user_data);
+    }
+}
+
+void TASK_FillView(const task_t *task, task_view_t *view)
+{
+    g_assert_nonnull(task);
+    g_assert_nonnull(view);
+
+    view->title = task->title;
+    view->priority = task->priority;
+    view->tags = task->tags;
+    view->created_at = task->created_at;
+}
+
 guint TASK_GetID(const task_t *task)
 {
     g_assert_nonnull(task);
     return task->id;
 }
 
-const gchar *TASK_GetTitle(const task_t *task)
-{
-    g_assert_nonnull(task);
-    return task->title;
-}
-
-gint TASK_GetPriority(const task_t *task)
-{
-    g_assert_nonnull(task);
-    return task->priority;
-}
-
-GPtrArray *TASK_GetTags(const task_t *task)
-{
-    g_assert_nonnull(task);
-    return task->tags;
-}
-
-gint64 TASK_GetCreatedAt(const task_t *task)
-{
-    g_assert_nonnull(task);
-    return task->created_at;
-}
-
-void TASK_AddTag(const task_t *task, gpointer tag)
+void TASK_AddTag(task_t *task, gpointer tag)
 {
     g_assert_nonnull(task);
     g_assert_nonnull(tag);
@@ -73,7 +70,7 @@ void TASK_AddTag(const task_t *task, gpointer tag)
     g_ptr_array_add(task->tags, tag);
 }
 
-gboolean TASK_RemoveTag(const task_t *task, gpointer tag)
+gboolean TASK_RemoveTag(task_t *task, gpointer tag)
 {
     g_assert_nonnull(task);
     g_assert_nonnull(tag);

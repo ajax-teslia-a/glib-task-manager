@@ -12,6 +12,25 @@ struct _task_repository_t
     tag_repository_t *tags;  // maps tags to ids
 };
 
+guint TR_AddWithTags(task_repository_t *task_repo, gint priority, const gchar *title, const GPtrArray *tags)
+{
+    g_assert_nonnull(task_repo);
+    g_assert_nonnull(title);
+    g_assert_nonnull(tags);
+
+    guint task_id = TR_Add(task_repo, priority, title);
+    if (task_id == INVALID_TASK_ID) {
+        return INVALID_TASK_ID;
+    }
+
+    if (TR_AddTagArray(task_repo, task_id, tags) != TR_STATUS_OK) {
+        TR_Remove(task_repo, task_id);
+        return INVALID_TASK_ID;
+    }
+
+    return task_id;
+}
+
 guint TR_Add(task_repository_t *task_repo, gint priority, const gchar *title)
 {
     g_assert_nonnull(task_repo);
@@ -32,6 +51,18 @@ guint TR_Add(task_repository_t *task_repo, gint priority, const gchar *title)
     return TASK_GetID(task);
 }
 
+typedef struct
+{
+    tag_repository_t *tag_repo;
+    guint task_id;
+} tagr_to_task_binding_t;
+
+static void remove_each_tag(gconstpointer tag, gpointer user_data)
+{
+    const tagr_to_task_binding_t *binding = user_data;
+    TAGR_RemoveFromTask(binding->tag_repo, binding->task_id, (const tag_t *)tag);
+}
+
 gboolean TR_Remove(task_repository_t *task_repo, guint id)
 {
     g_assert_nonnull(task_repo);
@@ -42,16 +73,14 @@ gboolean TR_Remove(task_repository_t *task_repo, guint id)
     }
 
     task_t *task = g_sequence_get(it);
-    GPtrArray *task_tags = TASK_GetTags(task);
-    for (guint i = 0; i < task_tags->len; i++) {
-        TAGR_RemoveFromTask(task_repo->tags, id, g_ptr_array_index(task_tags, i));
-    }
+    tagr_to_task_binding_t binding = {task_repo->tags, id};
+    TASK_ForEachTag(task, remove_each_tag, &binding);
     g_hash_table_remove(task_repo->task_by_id, GUINT_TO_POINTER(id));
     g_sequence_remove(it);
     return TRUE;
 }
 
-static const task_t *get_task_by_id(const task_repository_t *task_repo, guint id)
+static task_t *get_task_by_id(const task_repository_t *task_repo, guint id)
 {
     GSequenceIter *it = g_hash_table_lookup(task_repo->task_by_id, GUINT_TO_POINTER(id));
     if (!it) {
@@ -66,28 +95,18 @@ gboolean TR_TaskExists(const task_repository_t *task_repo, guint id)
     return get_task_by_id(task_repo, id) != NULL;
 }
 
-const gchar *TR_TaskGetTitle(const task_repository_t *task_repo, guint id)
+gboolean TR_GetTaskView(const task_repository_t *task_repo, guint id, task_view_t *view)
 {
     g_assert_nonnull(task_repo);
-    return TASK_GetTitle(get_task_by_id(task_repo, id));
-}
+    g_assert_nonnull(view);
 
-gint TR_TaskGetPriority(const task_repository_t *task_repo, guint id)
-{
-    g_assert_nonnull(task_repo);
-    return TASK_GetPriority(get_task_by_id(task_repo, id));
-}
+    task_t *task = get_task_by_id(task_repo, id);
+    if (!task) {
+        return FALSE;
+    }
 
-const GPtrArray *TR_TaskGetTags(const task_repository_t *task_repo, guint id)
-{
-    g_assert_nonnull(task_repo);
-    return TASK_GetTags(get_task_by_id(task_repo, id));
-}
-
-gint64 TR_TaskGetCreatedAt(const task_repository_t *task_repo, guint id)
-{
-    g_assert_nonnull(task_repo);
-    return TASK_GetCreatedAt(get_task_by_id(task_repo, id));
+    TASK_FillView(task, view);
+    return TRUE;
 }
 
 GPtrArray *TR_GetTopByPriority(const task_repository_t *task_repo, guint n)
@@ -113,59 +132,59 @@ GPtrArray *TR_GetTopByPriority(const task_repository_t *task_repo, guint n)
     return tasks;
 }
 
-gboolean TR_AddTag(task_repository_t *task_repo, guint id, const gchar *tag_name)
+tr_status_t TR_AddTag(task_repository_t *task_repo, guint id, const gchar *tag_name)
 {
     g_assert_nonnull(task_repo);
     g_assert_nonnull(tag_name);
 
-    const task_t *task = get_task_by_id(task_repo, id);
+    task_t *task = get_task_by_id(task_repo, id);
     if (!task) {
-        return FALSE;
+        return TR_STATUS_TASK_NOT_FOUND;
     }
 
     const tag_t *tag = TAGR_AddToTask(task_repo->tags, id, tag_name);
     if (!tag) {
-        return FALSE;
+        return TR_STATUS_TAG_ALREADY_ATTACHED;
     }
 
     TASK_AddTag(task, (gpointer)tag);
-    return TRUE;
+    return TR_STATUS_OK;
 }
 
-gboolean TR_AddTagArray(task_repository_t *task_repo, guint id, GPtrArray *tags)
+tr_status_t TR_AddTagArray(task_repository_t *task_repo, guint id, const GPtrArray *tags)
 {
     g_assert_nonnull(task_repo);
     g_assert_nonnull(tags);
 
     for (guint i = 0; i < tags->len; i++) {
-        if (!TR_AddTag(task_repo, id, g_ptr_array_index(tags, i))) {
-            TR_Remove(task_repo, id);
-            return FALSE;
+        tr_status_t err = TR_AddTag(task_repo, id, g_ptr_array_index(tags, i));
+        if (err != TR_STATUS_OK) {
+            return err;
         }
     }
 
-    return TRUE;
+    return TR_STATUS_OK;
 }
 
-gboolean TR_RemoveTag(task_repository_t *task_repo, guint id, const gchar *tag_name)
+tr_status_t TR_RemoveTag(task_repository_t *task_repo, guint id, const gchar *tag_name)
 {
     g_assert_nonnull(task_repo);
     g_assert_nonnull(tag_name);
 
-    const task_t *task = get_task_by_id(task_repo, id);
+    task_t *task = get_task_by_id(task_repo, id);
     if (!task) {
-        return FALSE;
+        return TR_STATUS_TASK_NOT_FOUND;
     }
 
     guintptr removed_tag = TAGR_RemoveFromTask(task_repo->tags, id, tag_name);
-    if (!removed_tag) {
-        return FALSE;
+    if (!removed_tag || !TASK_RemoveTag(task, (gpointer)removed_tag)) {
+        return TR_STATUS_TAG_NOT_ATTACHED;
     }
 
-    return TASK_RemoveTag(task, (gpointer)removed_tag);
+    return TR_STATUS_OK;
 }
 
-GPtrArray *TR_FindByTag(task_repository_t *task_repo, const gchar *tag_name)
+GPtrArray *TR_FindByTag(const task_repository_t *task_repo, const gchar *tag_name)
 {
     g_assert_nonnull(task_repo);
     g_assert_nonnull(tag_name);

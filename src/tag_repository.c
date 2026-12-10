@@ -24,7 +24,7 @@ static void tag_free(gpointer data)
     g_free(t);
 }
 
-static tag_t *tag_get(tag_repository_t *tag_repo, const gchar *name) { return g_hash_table_lookup(tag_repo->tags_by_name, name); }
+static tag_t *tag_get(const tag_repository_t *tag_repo, const gchar *name) { return g_hash_table_lookup(tag_repo->tags_by_name, name); }
 
 static tag_t *tag_get_or_create(tag_repository_t *tag_repo, const gchar *name)
 {
@@ -77,7 +77,7 @@ guintptr TAGR_RemoveFromTask(tag_repository_t *tag_repo, guint task_id, const gc
     return (guintptr)tag;
 }
 
-GPtrArray *TAGR_GetAllTasks(tag_repository_t *tag_repo, const gchar *tag_name)
+GPtrArray *TAGR_GetAllTasks(const tag_repository_t *tag_repo, const gchar *tag_name)
 {
     g_assert_nonnull(tag_repo);
     g_assert_nonnull(tag_name);

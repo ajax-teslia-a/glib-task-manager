@@ -22,14 +22,15 @@ int main(void)
         return EXIT_FAILURE;
     }
 
-    g_autoptr(cli_t) cli = CLI_Create(tm, CLI_CMD_HISTORY_SIZE_DEFAULT, &err);
+    g_autoptr(cli_t) cli = CLI_Create(tm, CLI_CMD_HISTORY_SIZE_DEFAULT);
     if (!cli) {
-        g_printerr("CLI_Init failed: %s\n", err ? err->message : "");
+        g_printerr("CLI_Init failed\n");
         return EXIT_FAILURE;
     }
 
-    if (!CLI_Start(cli, &err)) {  // loops until "quit" command or EOF
-        g_printerr("CLI_Start failed: %s\n", err ? err->message : "");
+    if (!CLI_Start(cli)) {  // loops until "quit" command or EOF
+        g_printerr("CLI_Start failed\n");
+        return EXIT_FAILURE;
     }
 
     return 0;
