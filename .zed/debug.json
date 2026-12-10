@@ -1,0 +1,19 @@
+[
+    {
+        "label": "Debug glib_task_manager",
+        "adapter": "CodeLLDB",
+        "request": "launch",
+        "program": "$ZED_WORKTREE_ROOT/build/debug/bin/glib_task_manager",
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "stdio": ["$ZED_WORKTREE_ROOT/tests/valgrind/session.txt", null, null],
+        "build": "build",
+    },
+    {
+        "label": "Debug task_test",
+        "adapter": "CodeLLDB",
+        "request": "launch",
+        "program": "$ZED_WORKTREE_ROOT/build/debug/bin/task_test",
+        "cwd": "$ZED_WORKTREE_ROOT/build/debug/bin",
+        "build": "build",
+    },
+]
