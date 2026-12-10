@@ -74,8 +74,7 @@ gboolean TM_AddTask(task_manager_t *tm, gint priority, const gchar *title, const
         return FALSE;
     }
 
-    guint task_id = 0;
-    task_id = TR_Add(tm->task_repository, priority, title, tags);
+    const guint task_id = TR_Add(tm->task_repository, priority, title, tags);
     if (task_id == INVALID_TASK_ID) {
         g_set_error_literal(error, TM_ERROR, TM_ERROR_INTERNAL, "ID pool exhausted. New task cannot be created");
         return FALSE;

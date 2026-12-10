@@ -6,7 +6,7 @@
 
 gboolean string_is_valid(const gchar *str) { return (str != NULL && *str != '\0'); }
 
-gchar *format_timestamp(gint64 ts_us)
+gchar *string_format_ts(gint64 ts_us)
 {
     const gchar *sign = (ts_us < 0) ? "-" : "";
     guint64 abs_us = (ts_us < 0) ? (guint64)(-(ts_us + 1)) + 1 : (guint64)ts_us;
@@ -25,7 +25,7 @@ gchar *format_timestamp(gint64 ts_us)
         sign, hours, minutes, seconds, millis, micros);
 }
 
-gboolean parse_uint(const gchar *s, guint *out, GError **error)
+gboolean string_to_uint(const gchar *s, guint *out, GError **error)
 {
     guint64 v;
     if (!g_ascii_string_to_unsigned(s, DECIMAL_BASE, 0, G_MAXUINT, &v, error)) {

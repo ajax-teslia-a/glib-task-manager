@@ -6,7 +6,7 @@
 
 static void print_welcome_message(void)
 {
-    g_autofree gchar* created_at_str = format_timestamp(g_get_monotonic_time());
+    g_autofree gchar* created_at_str = string_format_ts(g_get_monotonic_time());
     g_print("[ Task Manager relative start time: %s ]\n\n", created_at_str);
 }
 

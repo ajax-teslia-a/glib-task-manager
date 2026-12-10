@@ -155,7 +155,7 @@ static gboolean cmd_del(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
     const gchar *arg_id = *argv;
     guint id;
-    return parse_uint(arg_id, &id, error) && TM_DeleteTask(cli->tm, id, error);
+    return string_to_uint(arg_id, &id, error) && TM_DeleteTask(cli->tm, id, error);
 }
 
 static gboolean cmd_tag(cli_t *cli, guint argc, gchar **argv, GError **error)
@@ -163,7 +163,7 @@ static gboolean cmd_tag(cli_t *cli, guint argc, gchar **argv, GError **error)
     const gchar *arg_id = *argv;
     gchar *arg_tag = *++argv;
     guint id;
-    if (!parse_uint(arg_id, &id, error) || !validate_tag(arg_tag, error)) {
+    if (!string_to_uint(arg_id, &id, error) || !validate_tag(arg_tag, error)) {
         return FALSE;
     }
 
@@ -175,7 +175,7 @@ static gboolean cmd_untag(cli_t *cli, guint argc, gchar **argv, GError **error)
     const gchar *arg_id = *argv;
     gchar *arg_tag = *++argv;
     guint id;
-    if (!parse_uint(arg_id, &id, error) || !validate_tag(arg_tag, error)) {
+    if (!string_to_uint(arg_id, &id, error) || !validate_tag(arg_tag, error)) {
         return FALSE;
     }
 
@@ -192,7 +192,7 @@ static void list_tasks(const task_manager_t *tm, GPtrArray *task_ids, GString *o
             continue;
         }
 
-        g_autofree gchar *created_at_str = format_timestamp(view.created_at);
+        g_autofree gchar *created_at_str = string_format_ts(view.created_at);
         g_string_append_printf(out, "   %u. (%u) - %c%s%c, priority=(%d), created at=(%s)", i + 1, task_id, TITLE_ENCLOSING_CHAR,
             view.title, TITLE_ENCLOSING_CHAR, view.priority, created_at_str);
 
@@ -234,7 +234,7 @@ static gboolean cmd_top(cli_t *cli, guint argc, gchar **argv, GError **error)
 {
     const gchar *arg_n = *argv;
     guint n;
-    if (!parse_uint(arg_n, &n, error)) {
+    if (!string_to_uint(arg_n, &n, error)) {
         return FALSE;
     }
 
@@ -255,7 +255,7 @@ static gboolean cmd_enqueue(cli_t *cli, guint argc, gchar **argv, GError **error
 {
     const gchar *arg_id = *argv;
     guint id;
-    return parse_uint(arg_id, &id, error) && TM_EnqueueTask(cli->tm, id, error);
+    return string_to_uint(arg_id, &id, error) && TM_EnqueueTask(cli->tm, id, error);
 }
 
 static gboolean cmd_run(cli_t *cli, guint argc, gchar **argv, GError **error)
