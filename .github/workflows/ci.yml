@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  valgrind:
+    name: build, tests and valgrind
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            pkg-config \
+            libglib2.0-dev \
+            libcmocka-dev \
+            valgrind
+
+      - name: Build
+        run: |
+          cmake --preset debug
+          cmake --build --preset debug -- -j"$(nproc)"
+
+      - name: Run tests
+        run: ctest --test-dir build/debug --output-on-failure
+
+      - name: Run every test binary under valgrind
+        run: |
+          set -e
+          shopt -s nullglob
+          tests=(build/debug/bin/*_test)
+          if [ ${#tests[@]} -eq 0 ]; then
+            echo "No *_test binaries found in build/debug/bin" >&2
+            exit 1
+          fi
+          export G_DEBUG=gc-friendly G_SLICE=always-malloc
+          for t in "${tests[@]}"; do
+            echo "::group::valgrind $t"
+            (cd build/debug/bin && valgrind --leak-check=full --errors-for-leak-kinds=definite,indirect \
+              --error-exitcode=9 "./$(basename "$t")")
+            echo "::endgroup::"
+          done
+
+      - name: Run and verify the scripted session under valgrind
+        run: |
+          G_DEBUG=gc-friendly G_SLICE=always-malloc python3 tests/valgrind/verify_session.py \
+            tests/valgrind/session.txt \
+            valgrind --leak-check=full --errors-for-leak-kinds=definite,indirect --error-exitcode=9 \
+            ./build/debug/bin/glib_task_manager

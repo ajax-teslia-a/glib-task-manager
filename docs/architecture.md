@@ -22,7 +22,7 @@ flowchart TD
 | `task_repository` | Tasks ordered by priority with an id index. Every query takes a task id. Keeps `task_t.tags` in step with the tag index                                      |
 | `tag_repository`  | Tag interning (a tag is its interned name string) and the index from a tag to the ids of its tasks                                                           |
 | `task`            | The `task_t` record: create, free, validity, accessors                                                                                                       |
-| `util`            | Small shared helpers (`string_is_valid`, `format_timestamp`, `parse_uint`)                                                                                   |
+| `util`            | Small shared helpers (`string_is_valid`, `string_format_ts`, `string_to_uint`)                                                                               |
 
 ## Encapsulation
 
