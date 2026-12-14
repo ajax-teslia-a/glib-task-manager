@@ -68,6 +68,12 @@ cmake --build --preset debug && ctest --test-dir build/debug --output-on-failure
 Binaries land in `build/debug/bin/` and run from there. Mocking uses the GNU linker `--wrap`.
 Without `libcmocka-dev` the tests are skipped with a warning (or pass `-DBUILD_TESTS=OFF`).
 
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. It builds the `debug` preset, runs `ctest`,
+then runs every `build/debug/bin/*_test` binary and `tests/valgrind/session.txt` under valgrind. A definite or indirect leak,
+or any memory error, fails the check.
+
 ## Design
 
 - [docs/architecture.md](docs/architecture.md): layers, responsibilities, error policy, ownership

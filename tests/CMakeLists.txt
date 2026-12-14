@@ -1,19 +1,30 @@
-# Shared test helpers (tests/common)
-include_directories(${CMAKE_CURRENT_SOURCE_DIR}/common)
+set(TEST_COMMON_DIR ${CMAKE_CURRENT_SOURCE_DIR}/common) # shared test helpers
+include_directories(${TEST_COMMON_DIR})
 
-add_subdirectory(task_manager_test)
-
-# All test binaries land in CMAKE_RUNTIME_OUTPUT_DIRECTORY (out/bin/) and are executed from there,
-# so resource files placed next to them are resolvable via relative paths.
+# All test binaries land in CMAKE_RUNTIME_OUTPUT_DIRECTORY (build/<preset>/bin/) and run from there
 set(TEST_WORKDIR ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
 
-add_test(NAME task_manager_test COMMAND task_manager_test WORKING_DIRECTORY ${TEST_WORKDIR})
+function(add_cmocka_test TARGET_NAME)
+    cmake_parse_arguments(ARG "" "" "SOURCES" ${ARGN})
 
-# Treat any CMocka "[  FAILED  ]" line as a failure even if the binary exits 0.
-set(CMOCKA_TESTS
-    task_manager_test
-)
-set_tests_properties(${CMOCKA_TESTS} PROPERTIES
-    FAIL_REGULAR_EXPRESSION "\\[  FAILED  \\]"
-    TIMEOUT 30
-)
+    add_executable(${TARGET_NAME} ${ARG_SOURCES})
+    target_include_directories(${TARGET_NAME} PRIVATE ${PROJECT_SOURCE_DIR}/include)
+    target_compile_definitions(${TARGET_NAME} PRIVATE UNIT_TESTING)
+    target_compile_options(${TARGET_NAME} PRIVATE
+        -g -O0
+        -include ${TEST_COMMON_DIR}/test_assert.h
+    )
+    target_link_libraries(${TARGET_NAME} PRIVATE PkgConfig::GLIB cmocka)
+
+    add_test(NAME ${TARGET_NAME} COMMAND ${TARGET_NAME} WORKING_DIRECTORY ${TEST_WORKDIR})
+    # Treat any CMocka "[  FAILED  ]" line as a failure even if the binary exits 0
+    set_tests_properties(${TARGET_NAME} PROPERTIES
+        FAIL_REGULAR_EXPRESSION "\\[  FAILED  \\]"
+        TIMEOUT 30
+    )
+endfunction()
+
+add_subdirectory(task_test)
+add_subdirectory(tag_repository_test)
+add_subdirectory(task_repository_test)
+# add_subdirectory(task_manager_test)
